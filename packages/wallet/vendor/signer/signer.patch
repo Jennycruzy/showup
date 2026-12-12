@@ -1,3 +1,59 @@
+diff --git a/crates/fiber-lsp-sdk/src/commitment_tests.rs b/crates/fiber-lsp-sdk/src/commitment_tests.rs
+index 2c048a2..f64e9f8 100644
+--- a/crates/fiber-lsp-sdk/src/commitment_tests.rs
++++ b/crates/fiber-lsp-sdk/src/commitment_tests.rs
+@@ -4319,3 +4319,51 @@ async fn external_funding_status_result_handler_timeout_tlc_and_single_output_se
+         tlc_funded.as_slice()
+     );
+ }
++
++#[tokio::test]
++async fn hold_invoice_is_signed_without_the_secret_and_settles_only_with_it() {
++    let f = Fixture::new(false).await;
++    f.sign(true, 0, f.opening()).await;
++    // (a) made from the hash alone: no secret is given to this signer.
++    f.signer.authorize_hold_invoice(f.terms(true)).await.unwrap();
++    f.sign(true, 1, f.incoming(true)).await;
++    // (b) the payment cannot be fulfilled with a wrong secret, only with the real one.
++    let hash = f.terms(true).payment_hash;
++    assert!(f
++        .signer
++        .authorize_fulfillment(hash, [8; 32].into())
++        .await
++        .is_err());
++    f.signer
++        .authorize_fulfillment(hash, [9; 32].into())
++        .await
++        .unwrap();
++}
++
++#[tokio::test]
++async fn hold_invoice_function_refuses_an_outbound_authorization() {
++    let f = Fixture::new(false).await;
++    f.sign(true, 0, f.opening()).await;
++    let before = f.store.snapshot().unwrap();
++    // (c) a payment this device sends is not a held invoice.
++    assert!(f.signer.authorize_hold_invoice(f.terms(false)).await.is_err());
++    assert_eq!(f.store.snapshot().unwrap(), before, "rejection changed persistent state");
++}
++
++#[tokio::test]
++async fn normal_invoices_still_need_proof_of_the_secret() {
++    let f = Fixture::new(false).await;
++    f.sign(true, 0, f.opening()).await;
++    let before = f.store.snapshot().unwrap();
++    // (d) the stock check is unchanged.
++    assert!(f
++        .signer
++        .authorize_invoice(f.terms(true), [8; 32].into())
++        .await
++        .is_err());
++    assert_eq!(f.store.snapshot().unwrap(), before, "rejection changed persistent state");
++    f.signer
++        .authorize_invoice(f.terms(true), [9; 32].into())
++        .await
++        .unwrap();
++}
 diff --git a/crates/fiber-lsp-sdk/src/signer.rs b/crates/fiber-lsp-sdk/src/signer.rs
 index 1fa6de3..57e6c27 100644
 --- a/crates/fiber-lsp-sdk/src/signer.rs
