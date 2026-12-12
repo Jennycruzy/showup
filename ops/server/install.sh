@@ -33,6 +33,16 @@ if [ ! -s /etc/showup/server.env ]; then
     echo "DATA_PASSWORD=$(openssl rand -hex 24)"
   } > /etc/showup/server.env
 fi
+# The engine's keys are made once. A copy goes to the private keys folder: without ENGINE_SECRET_KEY the held secrets cannot be opened.
+umask 077
+for name in ENGINE_SECRET_KEY ENGINE_SIGN_KEY; do
+  grep -q "^$name=" /etc/showup/server.env || echo "$name=$(openssl rand -hex 32)" >> /etc/showup/server.env
+done
+grep -q "^ADMIN_KEY=" /etc/showup/server.env || echo "ADMIN_KEY=$(openssl rand -hex 24)" >> /etc/showup/server.env
+# The access token is renewed on every install, so a wider read right reaches the running server.
+sed -i "/^LSP_BISCUIT=/d" /etc/showup/server.env
+echo "LSP_BISCUIT=$(cat "$KEYS/lsp-biscuit/operator.token")" >> /etc/showup/server.env
+install -m 600 /etc/showup/server.env "$KEYS/server.env.backup"
 chown root:showup /etc/showup/server.env
 chmod 640 /etc/showup/server.env
 
