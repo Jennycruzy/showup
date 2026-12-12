@@ -40,7 +40,8 @@ await withPeopleList(net, GUESTS.map((g) => `g-${g}`), async (people) => {
   const start = Date.now() + 9 * 60_000;
   const eventId = `ev-${hostId}`;
   const made = await api(`/api/admin/ours/hosts/${hostId}/events`, { id: eventId, title: "Test event", place: "Lagos", start, spots: 20, deposit: 10, graceMin: 2, freeCancelH: 0, lockCloseMin: 1, doorOpenMin: 9, label: "OURS" }, adminHdr);
-  say("event made", { event: eventId, label: made.label, startsInMin: 9 });
+  if (made.error) throw new Error(`the event was refused: ${made.message}`);
+  say("event made", { eventId, label: made.label, startsInMin: 9 });
 
   const rsvps: Record<string, { id: string; hash: string }> = {};
   for (const g of GUESTS) {
