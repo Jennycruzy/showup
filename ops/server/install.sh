@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Installs the SHOWUP server as a systemd service. Run as root after ops/lsp/install.sh.
+#   ops/server/install.sh <private-keys-dir>
+# Copies the code to /opt/showup/app, writes /etc/showup/server.env from the private keys folder.
+# Nothing secret is printed.
+set -euo pipefail
+KEYS="${1:?private keys dir}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+APP=/opt/showup/app
+
+id showup >/dev/null 2>&1 || useradd --system --home-dir /opt/showup --shell /usr/sbin/nologin showup
+install -d -m 755 "$APP"
+rsync -a --delete --exclude node_modules --exclude .git --exclude '*.env' "$ROOT/" "$APP/"
+(cd "$APP" && pnpm install --frozen-lockfile --prod=false >/dev/null)
+(cd "$APP" && pnpm --filter @showup/web build >/dev/null 2>&1 || true)
+
+install -d -m 700 -o showup -g showup /opt/showup/data
+install -d -m 700 -o showup -g showup /opt/showup/keys
+install -m 600 -o showup -g showup "$KEYS/faucet.key" /opt/showup/keys/faucet.key
+
+if [ ! -s /etc/showup/server.env ]; then
+  umask 077
+  {
+    echo "PORT=8080"
+    echo "HOST=127.0.0.1"
+    echo "PUBLIC_BASE_URL=https://showup.38-49-216-59.sslip.io"
+    echo "LSP_BISCUIT=$(cat "$KEYS/lsp-biscuit/operator.token")"
+    echo "FAUCET_KEY_FILE=/opt/showup/keys/faucet.key"
+    echo "WEB_DIR=/opt/showup/app/apps/web/dist"
+    echo "DB_PATH=/opt/showup/data/showup.db"
+  } > /etc/showup/server.env
+fi
+chown root:showup /etc/showup/server.env
+chmod 640 /etc/showup/server.env
+
+chown -R showup:showup "$APP"
+install -m 644 "$HERE/showup-server.service" /etc/systemd/system/showup-server.service
+systemctl daemon-reload
+systemctl enable showup-server.service
+systemctl restart showup-server.service
+echo "showup-server installed"

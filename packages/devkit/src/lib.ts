@@ -258,7 +258,7 @@ export async function newPerson(net: Network, name: string, fundingCkb = net.nam
   const storage = new MemoryStorage();
   const lsp = new fiberlsp({
     storage,
-    chain: chainProvider(net.ckbRpcUrl),
+    chain: chainProvider(net.ckbRpcUrl, { cache: true }),
     onConfirm: () => true,
     pollIntervalMs: 500,
     webSocketPollIntervalMs: 5000,

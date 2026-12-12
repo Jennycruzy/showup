@@ -1,0 +1,21 @@
+[Unit]
+Description=SHOWUP server and keeper
+After=network-online.target showup-lsp.service
+Wants=network-online.target
+
+[Service]
+User=showup
+Group=showup
+WorkingDirectory=/opt/showup/app
+EnvironmentFile=/etc/showup/server.env
+ExecStart=/opt/showup/app/node_modules/.bin/tsx apps/server/src/main.ts
+Restart=always
+RestartSec=3
+MemoryMax=400M
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
