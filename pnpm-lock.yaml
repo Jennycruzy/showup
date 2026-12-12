@@ -35,12 +35,18 @@ importers:
       '@showup/wallet':
         specifier: workspace:*
         version: link:../wallet
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
       fiber-lsp-sdk:
         specifier: workspace:*
         version: link:../wallet/vendor/fiber-lsp-sdk
       js-yaml:
         specifier: ^5.4.1
         version: 5.6.0
+      ws:
+        specifier: ^8.23.2
+        version: 8.23.2
 
   packages/fiber: {}
 
@@ -422,6 +428,9 @@ packages:
 
   '@types/node@22.7.5':
     resolution: {integrity: sha512-jML7s2NAzMWc//QSJ1a3prpk78cOPchGvXJsC3C6R6PSMoooztvRVQEz89gmBTBY1SPMaqo5teB4uNHPdetShQ==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@vitest/expect@3.2.7':
     resolution: {integrity: sha512-E8eBXaKibuvH2pSZErOjdVb5vF4PbKYcrnluBTYxEk1l/VhhwZg1kZQsdtjq+CsF5CFydf2Rdkz7jDHKSisi3w==}
@@ -1060,6 +1069,10 @@ snapshots:
   '@types/node@22.7.5':
     dependencies:
       undici-types: 6.19.8
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 22.20.8
 
   '@vitest/expect@3.2.7':
     dependencies:
