@@ -1,0 +1,6 @@
+{
+  "restarted_at_seconds_before_grace_end": 4,
+  "server_back_after_ms": 94336,
+  "claimed_ms_after_grace_end": null,
+  "final_state": "locked"
+}
