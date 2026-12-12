@@ -24,6 +24,7 @@
     "cell": "tsx src/cell.ts",
     "payout": "tsx src/payout.ts",
     "tenants": "tsx src/tenants.ts",
-    "growth": "tsx src/growth.ts"
+    "growth": "tsx src/growth.ts",
+    "outbound": "tsx src/outbound.ts"
   }
 }
