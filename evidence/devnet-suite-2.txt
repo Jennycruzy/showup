@@ -1,0 +1,67 @@
+== fresh local network: 2026-12-12T23:20:21Z
+== hold: 2026-12-12T23:20:54Z
+    575 ms  network read {"name":"devnet"}
+  68460 ms  guest and host ready (registered, funded, channel open) 
+  68512 ms  settle: host invoice made from hash {"status":"Open"}
+  70225 ms  settle: locked (host invoice Received) {"ms_since_pay":1713,"status":"Received"}
+  73252 ms  settle: still held after 3 s {"host":"Received"}
+  74070 ms  settle: host invoice Paid {"ms_since_settle":818,"status":"Paid"}
+  74114 ms  settle: guest payment Success {"complete":true,"fee":"25000000"}
+  74151 ms  cancel: host invoice made from hash {"status":"Open"}
+  75784 ms  cancel: locked (host invoice Received) {"ms_since_pay":1633,"status":"Received"}
+  79188 ms  cancel: still held after 3 s {"host":"Received"}
+  79244 ms  cancel: cancel_invoice sent 
+  79642 ms  cancel: host invoice Cancelled {"ms_since_cancel":450,"status":"Cancelled"}
+  87677 ms  cancel: guest after 8 s, no fix {"status":"Inflight","complete":false,"local":"79950000000"}
+  87998 ms  cancel: refund visible after approval {"ms_since_approval":321,"local":"84975000000"}
+  88091 ms  cancel: guest payment after fix {"status":"Failed","complete":true,"finished_in_60s":true}
+record written to /tmp/showup-devnet-records
+PASS: hold
+== refunds: 2026-12-12T23:23:33Z
+{"case":"awake","refund_ms":1732,"money_back":true}
+{"case":"asleep","asleep_seconds":60,"refund_ms_after_waking":1703,"money_back":true}
+{"case":"closed_during_approval","refund_ms_after_reopen":1932,"money_back":true}
+{"case":"two_at_once","refund_ms":3910,"money_back":true}
+OK: money came back in every case
+PASS: refunds
+== cheat: 2026-12-12T23:27:21Z
+{"at_ms":65965,"event":"ready"}
+{"at_ms":67165,"event":"awake: guest payment Success after the host settled","ms_since_settle":368,"preimage_present":true,"hash_matches":true,"algorithm":"ckb_hash (invoice hash_algorithm read from the invoice)"}
+{"at_ms":69173,"event":"asleep: guest wallet closed"}
+{"at_ms":69700,"event":"asleep: host paid while the guest wallet was closed"}
+{"at_ms":74923,"event":"asleep: guest woke and holds the secret","ms_since_wake":219,"status":"Success","hash_matches":true}
+{"at_ms":75326,"event":"asleep: guest payment complete after wake"}
+PASS: cheat
+== fifty: 2026-12-12T23:29:48Z
+{"at_s":124,"event":"host made the invoices","count":50}
+{"at_s":199,"event":"payments paid again after a busy channel","retried":0}
+{"at_s":199,"event":"every deposit is held","count":50}
+{"at_s":199,"event":"host wallet closed"}
+{"at_s":219,"event":"host wallet opened again"}
+{"at_s":344,"event":"host: every record finished","paid":25,"released":25}
+{"at_s":373,"event":"OK: every deposit decided on its own","paid":25,"refunded":25}
+PASS: fifty
+== payout: 2026-12-12T23:39:45Z
+{"at_ms":69474,"event":"ready"}
+{"at_ms":69868,"event":"attendee made the invoices ahead","count":20,"ms":392}
+{"at_ms":69869,"event":"attendee wallet closed"}
+{"at_ms":85793,"event":"host payments while the guest sleeps","sent":20,"ms":15924,"ms_each":796}
+{"at_ms":112749,"event":"attendee woke and every payment is waiting","ok":true,"ms_since_wake":26956}
+{"at_ms":155938,"event":"attendee settled every invoice","ms":43189}
+OK: every payout to the sleeping guest arrived
+PASS: payout
+== outbound: 2026-12-12T23:43:42Z
+20 invoices made, 5 guests asleep
+host can spend 900 CKB; trying three payments of 360 CKB
+after 1 payment(s): local 900 offered 361
+after 2 payment(s): local 900 offered 722
+spending guard: two accepted, the third refused (INSUFFICIENT_BALANCE)
+20 payouts sent while the guests sleep: 24740 ms
+attendee3 woke and was paid (4 payments); host sees 0 of them finished
+attendee2 woke and was paid (4 payments); host sees 1 of them finished
+attendee1 woke and was paid (6 payments); host sees 5 of them finished
+attendee5 woke and was paid (4 payments); host sees 3 of them finished
+attendee4 woke and was paid (4 payments); host sees 4 of them finished
+OK: every payout finished on its own
+PASS: outbound
+== all checks passed: 2026-12-12T23:51:28Z
