@@ -15,7 +15,7 @@ export class RpcTransport {
     }
     /**
      * A node that is busy can answer "rejected" to a good token (its check of the token ran out of time).
-     * A rejected call was not carried out, so it is asked again twice, a moment later, before the credential is called bad.
+     * A rejected call was not carried out, so it is asked again, a little later each time, up to six times in about six seconds, before the credential is called bad.
      */
     async call(method, params, token, signal) {
         for (let attempt = 0;; attempt++) {
@@ -24,9 +24,9 @@ export class RpcTransport {
             }
             catch (error) {
                 const rejected = error instanceof FiberLspError && error.code === 'AUTH';
-                if (!rejected || attempt >= 2 || signal?.aborted)
+                if (!rejected || attempt >= 5 || signal?.aborted)
                     throw error;
-                await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1) ** 2));
+                await new Promise((resolve) => setTimeout(resolve, 200 * 2 ** attempt));
             }
         }
     }

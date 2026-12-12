@@ -20,11 +20,17 @@ describe("a node that rejects a good token while it is busy", () => {
     expect(seen).toHaveLength(3);
   });
 
-  it("is believed after three rejections in a row", async () => {
-    const { rpc, seen } = transport(["rejected", "rejected", "rejected", "ok"]);
-    await expect(rpc.call("get_invoice", {}, "token")).rejects.toMatchObject({ code: "AUTH" });
-    expect(seen).toHaveLength(3);
+  it("keeps asking through four rejections in a row", async () => {
+    const { rpc, seen } = transport(["rejected", "rejected", "rejected", "rejected", "ok"]);
+    expect(await rpc.call("get_invoice", {}, "token")).toEqual({ fine: true });
+    expect(seen).toHaveLength(5);
   });
+
+  it("is believed after six rejections in a row", async () => {
+    const { rpc, seen } = transport(["rejected", "rejected", "rejected", "rejected", "rejected", "rejected", "ok"]);
+    await expect(rpc.call("get_invoice", {}, "token")).rejects.toMatchObject({ code: "AUTH" });
+    expect(seen).toHaveLength(6);
+  }, 15_000);
 
   it("does not ask twice when the first answer is fine", async () => {
     const { rpc, seen } = transport(["ok"]);
