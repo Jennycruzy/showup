@@ -582,7 +582,17 @@ export class FiberLspClient {
             now: toHex(this.now()),
             manual: this.options.signingPolicy === 'manual',
         };
-        let outcome = await this.action(r, command);
+        let outcome;
+        try {
+            outcome = await this.action(r, command);
+        }
+        catch (error) {
+            // A removal waits for the approval of its cancellation or settlement. The payment sync
+            // that follows gives that approval, and the request is picked up again after it.
+            if (/without a locally authorized resolution/.test(String(error?.message)))
+                return false;
+            throw error;
+        }
         if (outcome.type === 'confirmation') {
             await this.confirm({
                 tenantId: this.tenantId,
@@ -832,6 +842,7 @@ export class FiberLspClient {
         }
         else
             await this.save(r);
+        await this.finishIfRestored(r, p);
         return p.info;
     }
     async chainMedianTime(r) {
@@ -1298,6 +1309,48 @@ export class FiberLspClient {
                 await this.save(r);
             }
             await this.sync(r);
+            return clone(p.info);
+        });
+    }
+    /**
+     * A cancelled payment or invoice stays listed by the channel until its next round of signing, so the
+     * library never marks it finished. It is finished when the money is back exactly where it started.
+     */
+    async finishIfRestored(r, p) {
+        if (p.info.complete || p.resolution !== 'cancel')
+            return;
+        const outgoing = p.info.direction === 'outgoing';
+        if (!(outgoing ? p.info.status === 'Failed' : ['Cancelled', 'Expired'].includes(p.info.status)))
+            return;
+        const channel = (await this.queryChannels(r)).find((c) => c.channel_id === p.info.channelId);
+        const context = this.opening(r, p.info.channelId).proposal.opening_context;
+        if (channel &&
+            fromHex(channel.offered_tlc_balance) === 0n &&
+            fromHex(channel.received_tlc_balance) === 0n &&
+            fromHex(channel.local_balance) + fromHex(context.local_reserved_ckb_amount) === fromHex(p.startBalances[0]) &&
+            fromHex(channel.remote_balance) + fromHex(context.remote_reserved_ckb_amount) === fromHex(p.startBalances[1])) {
+            p.info.complete = true;
+            p.info.version++;
+            await this.save(r);
+            this.emit(outgoing ? FiberLspEvent.PaymentChanged : FiberLspEvent.InvoiceChanged, p.info);
+        }
+    }
+    /**
+     * Approves the refund of a payment this wallet sent, once the engine has said it was released.
+     * Approving a cancellation can only return the money to this wallet.
+     */
+    async approveRefund({ paymentHash: id }) {
+        hash(id);
+        return this.run(async (r) => {
+            const p = r.payments.find((entry) => entry.info.direction === 'outgoing' && entry.info.paymentHash === id);
+            check(p, 'NOT_FOUND', 'No payment with this payment hash');
+            if (!p.info.complete && !p.resolution) {
+                await this.action(r, { action: 'cancel', channelId: p.info.channelId, paymentHash: id });
+                p.resolution = 'cancel';
+                await this.save(r);
+            }
+            await this.sync(r);
+            await this.finishIfRestored(r, p);
             return clone(p.info);
         });
     }
