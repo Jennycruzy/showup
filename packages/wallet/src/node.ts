@@ -89,3 +89,5 @@ export async function loadTestnetNetwork(options: {
     },
   };
 }
+
+export * from "./person.js";

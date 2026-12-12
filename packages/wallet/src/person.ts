@@ -1,0 +1,160 @@
+// A wallet that lives in a server process: made once, kept on disk, restored on every start.
+// Used for the hosts and guests we run ourselves. Node only.
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { ccc } from "@ckb-ccc/core";
+import { MemoryStorage, fiberlsp } from "fiber-lsp-sdk";
+import type { FiberLspClient, Hex, Script } from "fiber-lsp-sdk";
+import { chainProvider } from "./chain.js";
+import { CKB, lockForKey, privateKeyFundingWallet, type FundingConfig } from "./funding.js";
+import type { LspNetworkSettings } from "./network.js";
+import { rpcCall } from "./rpc.js";
+import { registrationThrough } from "./tenant.js";
+
+export interface PersonEnv {
+  net: LspNetworkSettings;
+  lspRpcUrl: string;
+  operatorToken: string;
+  /** Sends test coins to a lock and returns once they are on the chain. */
+  fund(lock: Script, amountShannons: bigint): Promise<void>;
+  /** Where this wallet's state is kept. */
+  dir: string;
+  /** Protects the state file's copy of the library's own state. */
+  password: string;
+}
+
+interface SavedPerson {
+  name: string;
+  key: Hex;
+  tenantId: string;
+  token?: string;
+  channelId: Hex;
+  backup: string;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function writePrivate(path: string, body: string): void {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const tmp = `${path}.tmp`;
+  writeFileSync(tmp, body, { mode: 0o600 });
+  chmodSync(tmp, 0o600);
+  renameSync(tmp, path);
+}
+
+export class Person {
+  private saving: Promise<void> = Promise.resolve();
+
+  private constructor(
+    readonly name: string,
+    readonly key: Hex,
+    readonly lock: Script,
+    readonly lsp: fiberlsp,
+    readonly storage: MemoryStorage,
+    readonly tenantId: string,
+    public token: string | undefined,
+    readonly client: FiberLspClient,
+    readonly channelId: Hex,
+    private readonly env: PersonEnv,
+  ) {}
+
+  private static file(env: PersonEnv, name: string): string {
+    return join(env.dir, `${name}.json`);
+  }
+
+  private static newLsp(env: PersonEnv, storage: MemoryStorage, onToken: (t: string) => void) {
+    const lsp = new fiberlsp({
+      storage,
+      chain: chainProvider(env.net.funding.ckbRpcUrl, { cache: true }),
+      onConfirm: () => true,
+      pollIntervalMs: 700,
+      webSocketPollIntervalMs: 5000,
+    });
+    const registration = registrationThrough({ rpcUrl: env.lspRpcUrl, operatorToken: env.operatorToken, onRegistered: (r) => onToken(r.access_token) });
+    return { lsp, registration };
+  }
+
+  /** Makes a wallet: new key (written down before any money moves), funded, registered, channel open. */
+  static async create(env: PersonEnv, name: string, fundingCkb: bigint, readyTimeoutMs = 900_000): Promise<Person> {
+    const keyBytes = crypto.getRandomValues(new Uint8Array(32));
+    const key = `0x${Buffer.from(keyBytes).toString("hex")}` as Hex;
+    const lock = lockForKey(key);
+    writePrivate(join(env.dir, `${name}.key`), `${key}\n`);
+    await env.fund(lock, (fundingCkb + 200n) * CKB);
+    let token: string | undefined;
+    const storage = new MemoryStorage();
+    const { lsp, registration } = Person.newLsp(env, storage, (t) => (token = t));
+    const tenant = await lsp.setup({ fiberLsp: env.net.fiberLsp, registration });
+    const client = lsp.createClient(tenant.tenantId);
+    await client.openChannel({ wallet: privateKeyFundingWallet(env.net.funding, key, fundingCkb * CKB) });
+    const end = Date.now() + readyTimeoutMs;
+    let channelId: Hex | undefined;
+    while (!channelId) {
+      channelId = (await client.listChannels()).find((c) => c.ready && c.channelId)?.channelId ?? undefined;
+      if (!channelId) {
+        if (Date.now() > end) throw new Error(`${name}: the channel did not become ready in time`);
+        await sleep(1000);
+      }
+    }
+    const person = new Person(name, key, lock, lsp, storage, tenant.tenantId, token, client, channelId, env);
+    person.watch();
+    await person.save();
+    return person;
+  }
+
+  static exists(env: PersonEnv, name: string): boolean {
+    return existsSync(Person.file(env, name));
+  }
+
+  /** Brings a saved wallet back, with its own state, ready to carry on. */
+  static async restore(env: PersonEnv, name: string): Promise<Person> {
+    const saved = JSON.parse(readFileSync(Person.file(env, name), "utf8")) as SavedPerson;
+    const storage = new MemoryStorage();
+    await storage.importBackup(saved.backup, env.password);
+    const { lsp } = Person.newLsp(env, storage, () => undefined);
+    const client = lsp.createClient(saved.tenantId);
+    const person = new Person(name, saved.key, lockForKey(saved.key), lsp, storage, saved.tenantId, saved.token, client, saved.channelId, env);
+    person.watch();
+    return person;
+  }
+
+  /** Saves again whenever the library's state changes, so a crash loses at most a moment. */
+  private watch(): void {
+    const save = () => void this.save().catch((e) => console.error(`could not save ${this.name}:`, String(e)));
+    for (const event of ["channelChanged", "balanceChanged", "paymentChanged", "invoiceChanged"] as const) {
+      this.client.on(event as never, save as never);
+    }
+  }
+
+  /** Saves one copy at a time; the newest request always ends up written. */
+  save(): Promise<void> {
+    this.saving = this.saving.then(async () => {
+      const body: SavedPerson = { name: this.name, key: this.key, tenantId: this.tenantId, token: this.token, channelId: this.channelId, backup: await this.storage.exportBackup(this.env.password) };
+      writePrivate(Person.file(this.env, this.name), JSON.stringify(body));
+    });
+    return this.saving;
+  }
+
+  /** Cancels a held invoice the way the engine does. */
+  async cancelInvoice(paymentHash: Hex): Promise<void> {
+    await rpcCall(this.env.lspRpcUrl, "cancel_invoice", { payment_hash: paymentHash }, this.token);
+  }
+
+  /** Closes the channel, waits for the money to be back on chain, then sends it all to `to`. */
+  async closeAndSweep(to: Script, ckbRpcUrl: string, lockCellDep: FundingConfig["lockCellDep"], timeoutMs = 1_200_000): Promise<void> {
+    await this.client.closeChannel(this.channelId);
+    const end = Date.now() + timeoutMs;
+    while (!(await this.client.listChannels()).find((c) => c.channelId === this.channelId)?.closed) {
+      if (Date.now() > end) throw new Error(`${this.name}: the channel did not close in time`);
+      await sleep(2000);
+    }
+    const client = new ccc.ClientPublicTestnet({ url: ckbRpcUrl, fallbacks: [] });
+    const signer = new ccc.SignerCkbPrivateKey(client, this.key);
+    const tx = ccc.Transaction.from({ outputs: [{ lock: { codeHash: to.code_hash, hashType: to.hash_type, args: to.args }, capacity: 100n * CKB }], outputsData: ["0x"] });
+    await tx.completeInputsAll(signer);
+    await tx.completeFeeChangeToOutput(signer, 0, 1000);
+    tx.cellDeps = [ccc.CellDep.from({ outPoint: { txHash: lockCellDep.out_point.tx_hash, index: lockCellDep.out_point.index }, depType: "depGroup" })];
+    await client.sendTransactionNoCache(await signer.signOnlyTransaction(tx));
+    await this.lsp.cleanup(this.tenantId);
+  }
+}
