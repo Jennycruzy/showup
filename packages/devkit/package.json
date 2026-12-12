@@ -9,6 +9,7 @@
     "@types/ws": "^8.18.2",
     "fiber-lsp-sdk": "workspace:*",
     "js-yaml": "^5.4.1",
+    "playwright": "^1.66.0",
     "ws": "^8.23.2"
   },
   "scripts": {
@@ -17,6 +18,7 @@
     "cheat": "tsx src/cheat.ts",
     "expiry": "tsx src/expiry.ts",
     "many": "tsx src/many.ts",
-    "recover": "tsx src/recover.ts"
+    "recover": "tsx src/recover.ts",
+    "browser": "tsx src/browser.ts"
   }
 }
