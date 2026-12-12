@@ -23,7 +23,7 @@ function write(path, text) {
 
 function operatorToken(privateKey, extra = "") {
   const builder = new BiscuitBuilder();
-  builder.addCode(`read("node"); read("lsp"); write("lsp");${extra}`);
+  builder.addCode(`read("node"); read("lsp"); write("lsp"); read("channels");${extra}`);
   return builder.build(privateKey).toBase64();
 }
 
