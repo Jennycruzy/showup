@@ -1,20 +1,35 @@
-// Builds the LSP node's config: the shipped test network config, our overlay, and the access key paths.
+// Builds the LSP node's config from the shipped test network config.
 //   node ops/lsp/render-config.mjs <shipped-config.yml> <public-key-file> <private-key-path> > config.yml
+// The shipped file is edited as text, not parsed and written back, so every 0x value stays exactly as shipped.
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { dump, load } from "js-yaml";
 
 const [shipped, publicKeyFile, privateKeyPath] = process.argv.slice(2);
 if (!shipped || !publicKeyFile || !privateKeyPath) {
   console.error("usage: render-config.mjs <shipped-config.yml> <public-key-file> <private-key-path>");
   process.exit(2);
 }
-const overlay = load(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "overlay.yml"), "utf8"));
-const config = load(readFileSync(shipped, "utf8"));
-for (const [section, values] of Object.entries(overlay)) {
-  config[section] = Array.isArray(values) ? values : { ...(config[section] ?? {}), ...values };
+let text = readFileSync(shipped, "utf8");
+const publicKey = readFileSync(publicKeyFile, "utf8").trim();
+
+function insertAfter(heading, lines) {
+  const pattern = new RegExp(`^${heading}:\\n`, "m");
+  if (!pattern.test(text)) throw new Error(`the shipped config has no ${heading} section`);
+  text = text.replace(pattern, `${heading}:\n${lines.map((l) => `  ${l}\n`).join("")}`);
 }
-config.rpc.biscuit_public_key = readFileSync(publicKeyFile, "utf8").trim();
-config.rpc.biscuit_private_key_path = privateKeyPath;
-process.stdout.write(dump(config, { lineWidth: 120 }));
+
+insertAfter("fiber", [
+  'announced_node_name: "showup-lsp"',
+  // Every deposit is held here, so every write waits for the disk.
+  "store_sync_writes: true",
+  // Channels for our own tenants accept up to 1000 CKB of inbound money.
+  "auto_accept_channel_ckb_funding_amount: 100000000000",
+]);
+insertAfter("rpc", [
+  'ws_listening_addr: "127.0.0.1:8229"',
+  "enabled_modules: [info, channel, payment, invoice, peer, graph, watchtower, lsp, pubsub]",
+  `biscuit_public_key: "${publicKey}"`,
+  `biscuit_private_key_path: "${privateKeyPath}"`,
+]);
+if (!/^  # - lsp$/m.test(text)) throw new Error("the shipped config has no lsp service line to enable");
+text = text.replace(/^  # - lsp$/m, "  - lsp");
+process.stdout.write(text);
