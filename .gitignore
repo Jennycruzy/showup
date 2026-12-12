@@ -25,3 +25,4 @@ DECISIONS*
 /tmp/
 playwright-report/
 test-results/
+!/packages/wallet/vendor/fiber-lsp-sdk/dist/
