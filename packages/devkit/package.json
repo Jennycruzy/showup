@@ -27,6 +27,7 @@
     "growth": "tsx src/growth.ts",
     "outbound": "tsx src/outbound.ts",
     "engineoff": "tsx src/engineoff.ts",
-    "refunds": "tsx src/refunds.ts"
+    "refunds": "tsx src/refunds.ts",
+    "forceclose": "tsx src/forceclose.ts"
   }
 }

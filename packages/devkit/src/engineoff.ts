@@ -19,16 +19,16 @@ const MINUTES = [160, 300, 480];
 
 if (mode === "lock") {
   const make = (name: string) => Person.create({ ...env, fund: (lock, amount) => fundWallet(net, lock, amount) }, name, 300n);
-  const [guest, host] = await Promise.all([make("eo-guest"), make("eo-host")]);
-  const rows = [];
-  for (const minutes of MINUTES) {
+  const resume = Person.exists(env, "eo-guest");
+  const [guest, host] = resume ? await Promise.all([Person.restore(env, "eo-guest"), Person.restore(env, "eo-host")]) : await Promise.all([make("eo-guest"), make("eo-host")]);
+  const rows: { hash: Hex; requested_minutes: number; locked_at: number }[] = process.env.FIRST_HASH ? [{ hash: process.env.FIRST_HASH as Hex, requested_minutes: MINUTES[0]!, locked_at: Number(process.env.FIRST_AT) }] : [];
+  for (const minutes of resume ? MINUTES.slice(1) : MINUTES) {
     const hash = ccc.hashCkb(ccc.bytesFrom(randomKey())) as Hex;
     const made = await host.client.createInvoice({ channelId: host.channelId, amount: 10n * CKB, paymentHash: hash, expirySeconds: 1800, finalTlcExpiryDeltaMs: minutes * 60_000 });
-    await guest.client.payInvoice({ channelId: guest.channelId, invoice: made.invoice, maxFee: CKB });
+    await guest.client.payInvoice({ channelId: guest.channelId, invoice: made.invoice, maxFee: CKB, concurrent: true });
     await until("held", async () => (await host.client.getPayment({ paymentHash: hash, direction: "incoming" }))?.status === "Received", 120_000, 300);
     rows.push({ hash, requested_minutes: minutes, locked_at: Date.now() });
     console.log(`locked ${minutes} min deposit ${hash}`);
-    await until("guest ready", async () => (await guest.client.listPayments()).every((p) => p.status !== "Creating") || undefined, 30_000, 500).catch(() => undefined);
   }
   await guest.save();
   await host.save();
