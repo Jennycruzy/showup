@@ -47,7 +47,8 @@ const proof = z.object({
   signed_at: z.string().regex(/^0x[0-9a-f]{1,16}$/),
   signature: z.string().min(10).max(400),
 });
-const chainCall = z.object({ method: z.string(), params: z.array(z.unknown()).max(8).default([]) });
+const rpcRequest = z.object({ jsonrpc: z.literal("2.0").optional(), id: z.union([z.number(), z.string(), z.null()]).default(1), method: z.string(), params: z.array(z.unknown()).max(8).default([]) });
+const rpcBody = z.union([rpcRequest, z.array(rpcRequest).min(1).max(20)]);
 const lockBody = z.object({
   lock: z.object({
     code_hash: z.literal(DEFAULT_LOCK_CODE),
@@ -97,15 +98,23 @@ export function buildApp(deps: Deps): FastifyInstance {
     }
   });
 
-  app.post("/api/chain", async (req, reply) => {
+  // A plain JSON-RPC door to the chain node, so a wallet in a browser can read the chain and send its own transactions.
+  app.post("/api/chain-rpc", async (req, reply) => {
     if (!chainLimit.hit(req.ip)) return refuse(reply, 429, "SLOW_DOWN", "Too many requests. Wait a little and try again.");
-    const body = chainCall.safeParse(req.body);
-    if (!body.success || !CHAIN_METHODS.has(body.data.method)) return refuse(reply, 400, "NOT_ALLOWED", "That request is not allowed.");
-    try {
-      return { result: await deps.chain(body.data.method, body.data.params) };
-    } catch (error) {
-      return refuse(reply, 502, "NODE_DOWN", error instanceof Error ? error.message.slice(0, 200) : "The network did not answer.");
-    }
+    const body = rpcBody.safeParse(req.body);
+    if (!body.success) return refuse(reply, 400, "NOT_ALLOWED", "That request is not allowed.");
+    const calls = Array.isArray(body.data) ? body.data : [body.data];
+    if (calls.some((c) => !CHAIN_METHODS.has(c.method))) return refuse(reply, 400, "NOT_ALLOWED", "That request is not allowed.");
+    const answers = await Promise.all(
+      calls.map(async (c) => {
+        try {
+          return { jsonrpc: "2.0", id: c.id, result: await deps.chain(c.method, c.params) };
+        } catch (error) {
+          return { jsonrpc: "2.0", id: c.id, error: { code: -32000, message: error instanceof Error ? error.message.slice(0, 200) : "The network did not answer." } };
+        }
+      }),
+    );
+    return Array.isArray(body.data) ? answers : answers[0];
   });
 
   app.post("/api/faucet", async (req, reply) => {

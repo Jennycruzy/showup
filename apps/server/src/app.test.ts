@@ -81,17 +81,29 @@ describe("tenant registration", () => {
   });
 });
 
-describe("chain proxy", () => {
-  it("forwards reads", async () => {
-    const res = await buildApp(deps()).inject({ method: "POST", url: "/api/chain", payload: { method: "get_live_cell", params: [] } });
-    expect(res.json()).toEqual({ result: { ok: true } });
+describe("chain door", () => {
+  it("answers a single JSON-RPC call", async () => {
+    const res = await buildApp(deps()).inject({ method: "POST", url: "/api/chain-rpc", payload: { jsonrpc: "2.0", id: 7, method: "get_live_cell", params: [] } });
+    expect(res.json()).toEqual({ jsonrpc: "2.0", id: 7, result: { ok: true } });
   });
 
-  it("refuses methods that are not on the list", async () => {
+  it("answers a batch in order", async () => {
+    const res = await buildApp(deps()).inject({ method: "POST", url: "/api/chain-rpc", payload: [{ id: 1, method: "get_tip_header", params: [] }, { id: 2, method: "get_transaction", params: ["0x1"] }] });
+    expect(res.json().map((a: { id: number }) => a.id)).toEqual([1, 2]);
+  });
+
+  it("reports a node error inside the answer", async () => {
+    const res = await buildApp(deps({ chain: async () => Promise.reject(new Error("no such cell")) })).inject({ method: "POST", url: "/api/chain-rpc", payload: { id: 1, method: "get_live_cell", params: [] } });
+    expect(res.json().error.message).toBe("no such cell");
+  });
+
+  it("refuses methods that are not on the list, alone or inside a batch", async () => {
     for (const method of ["set_network_active", "clear_banned_addresses", "remove_transaction", "submit_block"]) {
-      const res = await buildApp(deps()).inject({ method: "POST", url: "/api/chain", payload: { method, params: [] } });
+      const res = await buildApp(deps()).inject({ method: "POST", url: "/api/chain-rpc", payload: { id: 1, method, params: [] } });
       expect(res.statusCode).toBe(400);
     }
+    const mixed = await buildApp(deps()).inject({ method: "POST", url: "/api/chain-rpc", payload: [{ id: 1, method: "get_tip_header" }, { id: 2, method: "submit_block" }] });
+    expect(mixed.statusCode).toBe(400);
   });
 });
 
