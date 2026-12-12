@@ -16,7 +16,12 @@ export const RULE_TEXT = [
 const id = z.string().min(1).max(80);
 const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
 
-export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signPublicKey: string, now: () => number = Date.now): void {
+export interface EngineRouteOptions {
+  /** Makes the invoice for a host whose wallet we run. Absent when there is none. */
+  makeOursInvoice?: (hostId: string, hash: string, amountCkb: number, finalDeltaMs: number) => Promise<string>;
+}
+
+export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signPublicKey: string, now: () => number = Date.now, options: EngineRouteOptions = {}): void {
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof EngineError) return reply.code(error.code === "BAD_REQUEST" ? 400 : 409).send({ error: error.code, message: error.message });
     return reply.code(500).send({ error: "NODE_DOWN", message: sentence("NODE_DOWN") });
@@ -149,8 +154,12 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
       const prep = engine.prepareLock(r.id);
       const ev = engine.store.event(r.event)!;
       const host = engine.store.host(ev.host)!;
-      if (!r.invoice && !host.ours) engine.store.addTask(host.id, r.id, "invoice", now());
-      return { ...prep, invoice: r.invoice, hostMakesInvoice: !host.ours, network: "CKB testnet" };
+      let invoice = r.invoice;
+      if (!invoice && host.ours && options.makeOursInvoice) {
+        invoice = await options.makeOursInvoice(host.id, r.hash, prep.amount, prep.finalExpiryDeltaMs);
+        engine.attachInvoice(r.id, invoice, prep.finalExpiryDeltaMs);
+      } else if (!invoice) engine.store.addTask(host.id, r.id, "invoice", now());
+      return { ...prep, invoice, hostMakesInvoice: !invoice, network: "CKB testnet" };
     } catch (e) {
       return fail(reply, e);
     }

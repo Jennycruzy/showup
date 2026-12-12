@@ -111,6 +111,20 @@ describe("a guest's journey", () => {
     expect(res.json()).toMatchObject({ error: "CODE_OLD", message: "That door code has changed. Scan the one on the screen now." });
   });
 
+  it("makes the invoice itself for a host whose wallet we run", async () => {
+    const s = await setup();
+    s.engine.store.db.prepare("update hosts set ours = 1 where id = 'h1'").run();
+    const app = Fastify();
+    const made: string[] = [];
+    registerEngineRoutes(app, s.engine, sign.publicKey, () => s.clock.now, { makeOursInvoice: async (_h, hash) => (made.push(hash), `inv-${hash.slice(0, 8)}`) });
+    const r = (await app.inject({ method: "POST", url: "/api/events/e1/rsvp", payload: { guestRef: "g1" } })).json();
+    const prep = (await app.inject({ method: "POST", url: `/api/rsvps/${r.id}/prepare`, payload: {} })).json();
+    expect(prep.hostMakesInvoice).toBe(false);
+    expect(prep.invoice).toBe(`inv-${prep.hash.slice(0, 8)}`);
+    expect(made).toEqual([prep.hash]);
+    expect(s.engine.store.rsvp(r.id)?.invoice).toBe(prep.invoice);
+  });
+
   it("refuses an unknown RSVP and a bad body", async () => {
     const s = await setup();
     expect((await s.app.inject({ url: "/api/rsvps/nope" })).statusCode).toBe(400);
