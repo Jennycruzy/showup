@@ -33,35 +33,31 @@ await withPeople(net, ["attendee", "host"] as const, async ({ attendee, host }) 
   await attendee.lsp.cleanup(attendee.tenantId);
   note("attendee wallet closed");
 
-  // The host pays the first invoice, then tries the next while the first is still waiting for the sleeping guest.
+  // The host pays every invoice while the guest sleeps, many on their way at once.
   const paid = Date.now();
   let sent = 0;
-  let blocked: string | undefined;
   for (const s of secrets) {
-    try {
-      await host.client.payInvoice({ channelId: host.channelId, invoice: s.invoice, maxFee: CKB });
-      sent++;
-    } catch (error) {
-      blocked = error instanceof Error ? error.message : String(error);
-      break;
-    }
-    await new Promise((r) => setTimeout(r, 1500));
+    await host.client.payInvoice({ channelId: host.channelId, invoice: s.invoice, maxFee: CKB, concurrent: true });
+    sent++;
   }
-  note("host payments while the guest sleeps", { sent, ms: Date.now() - paid, blocked_with: blocked ?? "none" });
-  const first = secrets[0]!;
-  note("first payment state", { status: (await host.client.getPayment({ paymentHash: first.hash, direction: "outgoing" }))?.status });
+  note("host payments while the guest sleeps", { sent, ms: Date.now() - paid, ms_each: Math.round((Date.now() - paid) / sent) });
+  if (sent !== COUNT) {
+    console.error(`FAIL: only ${sent} of ${COUNT} payments could be sent`);
+    process.exit(1);
+  }
 
   const woke = Date.now();
   attendee.client = attendee.lsp.createClient(attendee.tenantId);
   const received = await until("attendee sees the held payments", async () => {
     const list = await attendee.client.listPayments();
-    return list.filter((p) => p.status === "Received").length === sent ? true : undefined;
+    return list.filter((p) => p.status === "Received").length === COUNT ? true : undefined;
   }, 180_000, 500);
   note("attendee woke and every payment is waiting", { ok: received, ms_since_wake: Date.now() - woke });
   const settled = Date.now();
-  for (const s of secrets.slice(0, sent)) await attendee.client.settleInvoice({ paymentHash: s.hash, preimage: s.secret });
-  await until("paid ones settled", async () => (await attendee.client.listPayments()).filter((p) => p.status === "Paid").length === sent || undefined, 180_000, 500);
+  for (const s of secrets) await attendee.client.settleInvoice({ paymentHash: s.hash, preimage: s.secret });
+  await until("paid ones settled", async () => (await attendee.client.listPayments()).filter((p) => p.status === "Paid").length === COUNT || undefined, 180_000, 500);
   note("attendee settled every invoice", { ms: Date.now() - settled });
+  console.log("OK: every payout to the sleeping guest arrived");
 });
 
 const dir = process.env.PROBE_RECORD_DIR ?? tmpdir();

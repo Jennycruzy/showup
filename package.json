@@ -12,7 +12,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "check": "scripts/check-repo.sh --tree"
+    "check": "scripts/check-repo.sh --tree",
+    "test:devnet": "bash scripts/test-devnet.sh"
   },
   "devDependencies": {
     "@biscuit-auth/biscuit-wasm": "^0.7.0",
