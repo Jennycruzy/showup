@@ -50,7 +50,7 @@ describe("booking", () => {
     s.clock.now = START - 100 * HOUR;
     const r = s.engine.book("e1", "g1");
     expect(r.state).toBe("waiting_lock");
-    expect(() => s.engine.prepareLock(r.id)).toThrow(/days/);
+    expect(() => s.engine.prepareLock(r.id)).toThrow(/more than 1 day away/);
   });
   it("refuses a booking after the lock window closed", () => {
     const s = setup();

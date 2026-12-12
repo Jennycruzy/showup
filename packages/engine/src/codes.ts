@@ -3,7 +3,7 @@ export const MESSAGES = {
   LOCK_FAILED: "We couldn't lock your deposit. Nothing left your wallet. Try again.",
   NO_ROUTE: "The network is busy. Nothing left your wallet. Try again in a minute.",
   SLOT_TAKEN: "That spot was just taken. You are on the waiting list and nothing was charged.",
-  TOO_FAR: "This event is more than {days} days away. We'll remind you to lock your spot on {date}.",
+  TOO_FAR: "This event is more than {days} away. We'll remind you to lock your spot on {date}.",
   CODE_OLD: "That door code has changed. Scan the one on the screen now.",
   NOT_TODAY: "The door is not open yet. Check in when the event starts.",
   GRACE_OVER: "The check-in time is over. The deposit is being paid by the published rule.",

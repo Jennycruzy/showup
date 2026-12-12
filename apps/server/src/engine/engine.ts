@@ -109,7 +109,7 @@ export class Engine {
     if (r.state !== "booked" && r.state !== "waiting_lock") throw new EngineError("ALREADY_DECIDED");
     const now = this.now();
     const window = lockWindow(times(ev), ev.lock_window_h, now);
-    if (window === "too_early") throw new EngineError("TOO_FAR", { days: Math.ceil(ev.lock_window_h / 24), date: new Date(ev.start - ev.lock_window_h * HOUR).toISOString().slice(0, 10) });
+    if (window === "too_early") throw new EngineError("TOO_FAR", { days: ((d) => (d === 1 ? "1 day" : `${d} days`))(Math.ceil(ev.lock_window_h / 24)), date: new Date(ev.start - ev.lock_window_h * HOUR).toISOString().slice(0, 10) });
     if (window === "closed") throw new EngineError("BAD_REQUEST");
     return { hash: r.hash, finalExpiryDeltaMs: finalExpiryDelta(times(ev), now), amount: ev.deposit };
   }
