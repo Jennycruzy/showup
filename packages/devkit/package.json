@@ -10,7 +10,8 @@
     "fiber-lsp-sdk": "workspace:*",
     "js-yaml": "^5.4.1",
     "playwright": "^1.66.0",
-    "ws": "^8.23.2"
+    "ws": "^8.23.2",
+    "@showup/record": "workspace:*"
   },
   "scripts": {
     "hold": "tsx src/hold.ts",
@@ -19,6 +20,7 @@
     "expiry": "tsx src/expiry.ts",
     "many": "tsx src/many.ts",
     "recover": "tsx src/recover.ts",
-    "browser": "tsx src/browser.ts"
+    "browser": "tsx src/browser.ts",
+    "cell": "tsx src/cell.ts"
   }
 }
