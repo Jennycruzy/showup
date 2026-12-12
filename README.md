@@ -18,6 +18,10 @@ Our server follows the published rule. If it ever breaks it, your phone holds th
 
 Our server holds the secret that pays a no-show deposit to the host, and gives it out only by the published rule. Our server could break that rule: a bug, a break-in, or someone running it working with a host. If that ever happens, your phone holds a signed release receipt and the proof that the deposit was taken anyway, and one tap puts both on the host's public record for anyone to check. Your phone also keeps the door pass the host's own device signed when you checked in, so a check-in our server ignored is provable too. If our server disappears, a lock nobody resolves goes back to your wallet when it times out, which took up to about 13 days in our test-network measurements.
 
+## When a refund waits
+
+A host's wallet signs every deposit that goes into it and every one that comes back out. At the door the host's own device is open, so a check-in gives the money back at once. If a guest cancels early, or the host cancels the event, while the host's wallet is closed, the refund is paid back when that wallet next opens, or on its own by the time shown on the guest's page, whichever comes first. The host's public page shows how many refunds wait on that host and for how long. Details are in [docs/security.md](docs/security.md).
+
 ## What we found building it
 
 The Fiber wallet library stopped us in several places: a host could not hold a deposit it did not know the secret for, a wallet could have only one payment open, and a released deposit never came back. Each is explained with its cause and our fix in [docs/dx-findings.md](docs/dx-findings.md).
