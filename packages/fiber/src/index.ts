@@ -101,3 +101,4 @@ export class FiberRpc {
     return this.call("lsp_get_status", [], { retry: true });
   }
 }
+export * from "./janitor.js";
