@@ -29,6 +29,23 @@ for (const [label, done, timeout] of steps) {
     break;
   }
 }
+// The page is closed and opened again: the wallet must come back from this browser's own storage and lock once more.
+await page.reload();
+const again: [string, RegExp, number][] = [
+  ["3 Set up wallet", /wallet restored from this browser/, 120_000],
+  ["4 Lock a deposit", /locked: the host sees the deposit/, 180_000],
+  ["5 Give it back", /deposit is back and the record is finished/, 240_000],
+];
+for (const [label, done, timeout] of again) {
+  await page.getByRole("button", { name: label }).click();
+  try {
+    await page.waitForFunction((re) => new RegExp(re).test(document.getElementById("log")!.textContent ?? ""), done.source, { timeout });
+    console.log("ok  after reload:", label);
+  } catch {
+    console.log("FAIL after reload:", label);
+    break;
+  }
+}
 const log = await page.locator("#log").innerText();
 console.log(log);
 const dir = process.env.PROBE_RECORD_DIR ?? tmpdir();
