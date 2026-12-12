@@ -20,7 +20,7 @@ const out: Record<string, unknown> = {};
 await withPeople(net, ["guest", "host"] as const, async ({ guest, host }) => {
   const secret = randomKey();
   const hash = ccc.hashCkb(ccc.bytesFrom(secret)) as Hex;
-  const made = await host.client.createInvoice({ channelId: host.channelId, amount: 20n * CKB, paymentHash: hash, expirySeconds: 1800, finalTlcExpiryDeltaMs: 3 * 86_400_000 });
+  const made = await host.client.createInvoice({ channelId: host.channelId, amount: BigInt(process.env.DEPOSIT_CKB ?? 300) * CKB, paymentHash: hash, expirySeconds: 1800, finalTlcExpiryDeltaMs: 3 * 86_400_000 });
   await guest.client.payInvoice({ channelId: guest.channelId, invoice: made.invoice, maxFee: CKB });
   await until("held", async () => (await host.client.getPayment({ paymentHash: hash, direction: "incoming" }))?.status === "Received", 60_000, 200);
   await guest.lsp.cleanup(guest.tenantId);
