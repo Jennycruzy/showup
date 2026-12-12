@@ -22,8 +22,11 @@ status=0
 run() {
   local name="$1"; shift
   echo "== $name: $(date -u +%FT%TZ)"
-  if ! env "$@" pnpm --silent exec tsx "src/$name.ts" 2>&1 | grep -v '"level"' | grep -vE '^\s+at '; then :; fi
-  local code=${PIPESTATUS[0]}
+  local log; log="$(mktemp)"
+  env "$@" pnpm --silent exec tsx "src/$name.ts" > "$log" 2>&1
+  local code=$?
+  grep -v '"level"' "$log" | grep -vE '^\s+at '
+  rm -f "$log"
   if [ "$code" -ne 0 ]; then echo "FAIL: $name exited with $code"; status=1; return 1; fi
   echo "PASS: $name"
 }
