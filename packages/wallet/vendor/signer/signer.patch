@@ -1,0 +1,27 @@
+diff --git a/crates/fiber-lsp-sdk/src/signer.rs b/crates/fiber-lsp-sdk/src/signer.rs
+index 1fa6de3..57e6c27 100644
+--- a/crates/fiber-lsp-sdk/src/signer.rs
++++ b/crates/fiber-lsp-sdk/src/signer.rs
+@@ -739,6 +739,22 @@ impl<S: SignerStore> ChannelSigner<S> {
+             .await
+     }
+ 
++    /// Register an invoice for a payment hash whose preimage this device does not hold.
++    /// The preimage stays with whoever created the hash and is given to this signer only
++    /// when `authorize_preimage_release` runs, so nothing here can settle the payment.
++    pub async fn authorize_hold_invoice(
++        &self,
++        authorization: crate::PaymentAuthorization,
++    ) -> Result<(), SignerError> {
++        if !authorization.inbound {
++            return Err(crate::commitment::invalid(
++                "invoice direction does not match authorization",
++            ));
++        }
++        self.update_commitment(|state| state.authorize(authorization.clone()))
++            .await
++    }
++
+     /// Record a verified preimage before allowing a TLC to settle into its recipient's balance.
+     /// This records intent only: it does not prove a commitment is enforceable or release the
+     /// preimage to the LSP. The application must separately enforce safe preimage release.

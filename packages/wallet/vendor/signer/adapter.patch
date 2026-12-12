@@ -1,0 +1,13 @@
+--- a/wasm/src/lib.rs
++++ b/wasm/src/lib.rs
+@@ -384,7 +384,9 @@
+                 .channel_signer(decode(c["channelId"].clone())?)
+                 .await
+                 .map_err(err)?;
+-            if c["action"] == "authorizeInvoice" {
++            if c["action"] == "authorizeInvoice" && c["preimage"].is_null() {
++                signer.authorize_hold_invoice(terms).await.map_err(err)?;
++            } else if c["action"] == "authorizeInvoice" {
+                 signer
+                     .authorize_invoice(terms, decode(c["preimage"].clone())?)
+                     .await
