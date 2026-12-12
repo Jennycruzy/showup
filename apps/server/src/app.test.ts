@@ -165,3 +165,17 @@ describe("test host", () => {
     expect((await app.inject({ method: "POST", url: "/api/probe/release", payload: { hash: "nope" } })).statusCode).toBe(400);
   });
 });
+
+import { readConfig } from "./config.js";
+
+describe("settings", () => {
+  const base = { LSP_BISCUIT: "x".repeat(20), FAUCET_KEY_FILE: "/k", ENGINE_SECRET_KEY: "a".repeat(64), ENGINE_SIGN_KEY: "b".repeat(64), ADMIN_KEY: "c".repeat(24), DATA_PASSWORD: "d".repeat(24) };
+  it("sets the receiving wallet size, 25 unless told otherwise", () => {
+    expect(readConfig(base).RECEIVING_WALLET_SIZE).toBe(25);
+    expect(readConfig({ ...base, RECEIVING_WALLET_SIZE: "10" }).RECEIVING_WALLET_SIZE).toBe(10);
+  });
+  it("refuses a size of zero or a missing key, naming what is wrong", () => {
+    expect(() => readConfig({ ...base, RECEIVING_WALLET_SIZE: "0" })).toThrow(/RECEIVING_WALLET_SIZE/);
+    expect(() => readConfig({ ...base, ENGINE_SECRET_KEY: "short" })).toThrow(/ENGINE_SECRET_KEY/);
+  });
+});
