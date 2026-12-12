@@ -118,7 +118,7 @@ const oursHosts = new OursHosts(async (hostId) => {
   const name = `ours-${hostId}`;
   const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await Person.create(personEnv, name, 300n);
   return walletFromPerson(person, config.LSP_RPC_URL);
-});
+}, (hostId) => store.host(hostId)?.ours === 1);
 // Wallets we run that already exist come back at start, so the keeper can finish decisions it recorded before a restart.
 for (const row of store.db.prepare("select id from hosts where ours = 1").all() as unknown as { id: string }[]) {
   if (Person.exists(personEnv, `ours-${row.id}`)) void oursHosts.wallet(row.id).catch((e) => console.error(`host wallet for ${row.id} did not come back:`, String(e)));
@@ -174,6 +174,7 @@ const app = buildApp({
   chain: (method, params) => rpcCall(config.CKB_RPC_URL, method, params),
   sendTestCoins: (lock) => faucet.send(lock),
   lspStatus: () => node.lspStatus(),
+  keeperLastRun: () => keeper.lastRun(),
   get probeHost() {
     return probeHost;
   },

@@ -47,6 +47,15 @@ describe("network", () => {
     expect(res.json().error).toBe("NODE_DOWN");
   });
 
+  it("reports the keeper as ok, starting or stalled", async () => {
+    const clock = { now: 1_000_000 };
+    const mk = (last: number | null) => buildApp(deps({ now: () => clock.now, keeperLastRun: () => last }));
+    expect((await mk(clock.now - 5000).inject({ url: "/api/health" })).json()).toMatchObject({ ok: true, keeper: "ok", keeperPassAgoMs: 5000 });
+    expect((await mk(null).inject({ url: "/api/health" })).json()).toMatchObject({ ok: true, keeper: "starting" });
+    const stalled = (await mk(clock.now - 120_000).inject({ url: "/api/health" })).json();
+    expect(stalled).toMatchObject({ ok: false, keeper: "stalled" });
+  });
+
   it("reports health with the network name", async () => {
     const res = await buildApp(deps()).inject({ url: "/api/health" });
     expect(res.json()).toEqual({ ok: true, lsp: "ok", network: "CKB testnet" });

@@ -16,6 +16,8 @@ export interface Deps {
   chain(method: string, params: unknown[]): Promise<unknown>;
   sendTestCoins(lock: Script): Promise<{ txHash: string; amountCkb: number }>;
   lspStatus(): Promise<{ public_node_id: string }>;
+  /** When the keeper last finished a pass, in milliseconds since 1970, or null if it has not yet. */
+  keeperLastRun?: () => number | null;
   /** A host we run, for the wallet check page. Absent when it is not set up. */
   probeHost?: {
     invoice(amountCkb: number): Promise<{ invoice: string; hash: string }>;
@@ -81,7 +83,9 @@ export function buildApp(deps: Deps): FastifyInstance {
     } catch {
       lsp = "down";
     }
-    return { ok: lsp === "ok", lsp, network: "CKB testnet" };
+    const last = deps.keeperLastRun?.();
+    const keeper = deps.keeperLastRun === undefined ? undefined : last === null || last === undefined ? "starting" : now() - last > 90_000 ? "stalled" : "ok";
+    return { ok: lsp === "ok" && keeper !== "stalled", lsp, ...(keeper ? { keeper, keeperPassAgoMs: last ? now() - last : null } : {}), network: "CKB testnet" };
   });
 
   app.get("/api/network", async (_req, reply) => {

@@ -33,9 +33,14 @@ export class OursHosts {
   private readonly wallets = new Map<string, Promise<OursWallet>>();
   private readonly ready = new Map<string, OursWallet>();
 
-  constructor(private readonly open: (hostId: string) => Promise<OursWallet>) {}
+  constructor(
+    private readonly open: (hostId: string) => Promise<OursWallet>,
+    /** Only these hosts have a wallet that we run. For every other host nothing is ever made or touched. */
+    private readonly isOurs: (hostId: string) => boolean = () => true,
+  ) {}
 
   wallet(hostId: string): Promise<OursWallet> {
+    if (!this.isOurs(hostId)) return Promise.reject(new Error("this host's wallet is not one we run"));
     let w = this.wallets.get(hostId);
     if (!w) {
       w = this.open(hostId);
@@ -55,11 +60,13 @@ export class OursHosts {
   }
 
   async settle(hostId: string, hash: string, secret: string): Promise<boolean> {
+    if (!this.isOurs(hostId)) return false;
     await (await this.wallet(hostId)).settle(hash, secret);
     return true;
   }
 
   async cancel(hostId: string, hash: string): Promise<boolean> {
+    if (!this.isOurs(hostId)) return false;
     await (await this.wallet(hostId)).cancel(hash);
     return true;
   }
