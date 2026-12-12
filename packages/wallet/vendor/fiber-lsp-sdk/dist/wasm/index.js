@@ -21,6 +21,8 @@ export async function createIdentity() {
     return JSON.parse(await create_identity());
 }
 export async function signerAction(root, state, command) {
+    // Optional: a test can set globalThis.__signerCalls = [] to count the signer calls a step makes.
+    globalThis.__signerCalls?.push(command.action);
     try {
         return JSON.parse(await execute(root, state.snapshot, state.session, json(command)));
     }

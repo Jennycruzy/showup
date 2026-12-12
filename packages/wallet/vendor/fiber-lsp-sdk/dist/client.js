@@ -219,8 +219,11 @@ export class FiberLspClient {
             const result = await signerAction(root, r.signer, command);
             check(this.keyGeneration === generation, 'LOCKED', 'Storage was locked during signing');
             this.guard();
+            // Most steps only read the signer's state. Nothing is written back when it did not change.
+            const changed = result.snapshot !== r.signer.snapshot || result.session !== r.signer.session;
             r.signer = { snapshot: result.snapshot, session: result.session };
-            await this.save(r);
+            if (changed)
+                await this.save(r);
             this.guard();
             return result.value;
         }
@@ -399,7 +402,13 @@ export class FiberLspClient {
         return o;
     }
     async records(r, id) {
-        return this.action(r, { action: 'records', channelId: id });
+        // The list only changes when the signer's state does, so it is asked for once per state.
+        const seen = this.recordsSeen?.get(id);
+        if (seen && seen.snapshot === r.signer.snapshot && seen.session === r.signer.session)
+            return clone(seen.value);
+        const value = await this.action(r, { action: 'records', channelId: id });
+        (this.recordsSeen ??= new Map()).set(id, { snapshot: r.signer.snapshot, session: r.signer.session, value: clone(value) });
+        return value;
     }
     async queryChannels(r) {
         const result = await this.rpc(r, 'list_channels', {
@@ -628,6 +637,10 @@ export class FiberLspClient {
             await this.save(r);
             await this.rpc(r, 'submit_channel_signature', outcome.params);
             r.submissions[requestId].done = true;
+            // Finished requests are kept only for the most recent 50: older ones only made the saved state grow.
+            const finished = Object.keys(r.submissions).filter((k) => r.submissions[k].done);
+            for (const old of finished.slice(0, Math.max(0, finished.length - 50)))
+                delete r.submissions[old];
             await this.save(r);
         }
         if (this.signingUpdates.get(id) === pushed)
