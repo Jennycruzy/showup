@@ -11,6 +11,7 @@
   },
   "scripts": {
     "hold": "tsx src/hold.ts",
-    "refund": "tsx src/refund.ts"
+    "refund": "tsx src/refund.ts",
+    "cheat": "tsx src/cheat.ts"
   }
 }

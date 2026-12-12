@@ -1336,6 +1336,24 @@ export class FiberLspClient {
         }
     }
     /**
+     * The secret of a payment this wallet sent, once the node has revealed it by settling the payment.
+     * Returns null while the payment is unsettled. The secret is checked against the payment hash.
+     */
+    async revealedSecret({ paymentHash: id }) {
+        hash(id);
+        this.assertActive();
+        const r = await this.options.storage.get(recordKey(this.tenantId));
+        validateRecord(r, this.tenantId);
+        const p = r.payments.find((entry) => entry.info.direction === 'outgoing' && entry.info.paymentHash === id);
+        check(p, 'NOT_FOUND', 'No payment with this payment hash');
+        const secret = p.raw?.payment_preimage;
+        if (typeof secret !== 'string')
+            return null;
+        const algorithm = p.authorization?.hash_algorithm ?? 'ckb_hash';
+        check(paymentHash(hexToBytes(secret), algorithm) === id, 'VERIFICATION', 'The revealed secret does not match the payment hash');
+        return secret;
+    }
+    /**
      * Approves the refund of a payment this wallet sent, once the engine has said it was released.
      * Approving a cancellation can only return the money to this wallet.
      */
