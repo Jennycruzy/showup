@@ -33,13 +33,13 @@ await withPeople(net, ["guest", "host"] as const, async ({ guest, host }) => {
   out.guest_wallet = "closed the whole time";
   let found: Awaited<ReturnType<typeof findSecretOnChain>> = null;
   let scanned = startBlock;
-  while (!found && Date.now() - closedAt < 1_200_000) {
+  while (!found && Date.now() - closedAt < Number(process.env.WAIT_MS ?? 1_200_000)) {
     await sleep(3000);
     const now = await tip();
     found = await findSecretOnChain(net.ckbRpcUrl, hash, scanned, now);
     scanned = now;
   }
-  out.found = found ? { block: found.block, tx: found.txHash, matches: found.secret === secret, seconds_after_force_close: Math.round((Date.now() - closedAt) / 1000) } : "not found in 20 minutes";
+  out.found = found ? { block: found.block, tx: found.txHash, matches: found.secret === secret, seconds_after_force_close: Math.round((Date.now() - closedAt) / 1000) } : "not found in the time given";
   console.log(JSON.stringify(out));
 });
 const dir = process.env.PROBE_RECORD_DIR ?? tmpdir();
