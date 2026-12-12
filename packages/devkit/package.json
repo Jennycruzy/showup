@@ -15,6 +15,7 @@
     "hold": "tsx src/hold.ts",
     "refund": "tsx src/refund.ts",
     "cheat": "tsx src/cheat.ts",
-    "expiry": "tsx src/expiry.ts"
+    "expiry": "tsx src/expiry.ts",
+    "many": "tsx src/many.ts"
   }
 }

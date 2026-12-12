@@ -6,6 +6,7 @@ import { ccc } from "@ckb-ccc/core";
 import { load } from "js-yaml";
 import { FiberLspClient, MemoryStorage, fiberlsp } from "fiber-lsp-sdk";
 import type { CellDep, FiberLspConfig, Hex, Script } from "fiber-lsp-sdk";
+import { loadTestnetNetwork } from "@showup/wallet/node";
 import {
   CKB,
   chainProvider,
@@ -99,25 +100,6 @@ export async function devnet(): Promise<Network> {
   };
 }
 
-interface ShippedConfig {
-  fiber: { scripts: { name: string; script: Script; cell_deps: ShippedDep[] }[] };
-}
-type ShippedDep =
-  | { cell_dep: { out_point: { tx_hash: Hex; index: Hex }; dep_type: "code" | "dep_group" } }
-  | { type_id: Script };
-
-/** A dependency the node ships either as a cell or as a type id; the library wants the live cell's out point. */
-async function resolveDep(ckbRpcUrl: string, dep: ShippedDep): Promise<CellDep> {
-  if ("cell_dep" in dep) return dep.cell_dep;
-  const found = await rpcCall<{ objects: { out_point: { tx_hash: Hex; index: Hex } }[] }>(ckbRpcUrl, "get_cells", [
-    { script: dep.type_id, script_type: "type" },
-    "asc",
-    "0x2",
-  ]);
-  if (found.objects.length !== 1) throw new Error("a shipped dependency does not resolve to exactly one live cell");
-  return { out_point: found.objects[0]!.out_point, dep_type: "code" };
-}
-
 /** The CKB test network, through our own LSP. Paths and addresses come from the environment. */
 export async function testnet(env = process.env): Promise<Network> {
   const ckbRpcUrl = env.CKB_RPC_URL ?? "https://testnet.ckbapp.dev/";
@@ -125,52 +107,14 @@ export async function testnet(env = process.env): Promise<Network> {
   const lspWsUrl = env.LSP_WS_URL ?? "ws://127.0.0.1:8229";
   const operatorToken = readFileSync(need(env, "LSP_OPERATOR_TOKEN_FILE"), "utf8").trim();
   const faucetKey = readFileSync(need(env, "FAUCET_KEY_FILE"), "utf8").trim() as Hex;
-  // YAML reads an unquoted 0x value as a number; the node's file needs them kept as text.
-  const shippedText = readFileSync(env.FNN_TESTNET_CONFIG ?? "/opt/showup/bin/config/testnet/config.yml", "utf8").replace(
-    /^(\s*(?:- )?[a-z_]+:\s*)(0x[0-9a-fA-F]*)(\s*(?:#.*)?)$/gm,
-    '$1"$2"$3',
-  );
-  const shipped = load(shippedText) as ShippedConfig;
-  const info = await rpcCall<{
-    default_funding_lock_script: Script;
-    auto_accept_channel_ckb_funding_amount: Hex;
-    open_channel_auto_accept_min_ckb_funding_amount: Hex;
-  }>(lspRpcUrl, "node_info", [], operatorToken);
-  const status = await rpcCall<{ public_node_id: string }>(lspRpcUrl, "lsp_get_status", [], operatorToken);
-  const funding = shipped.fiber.scripts.find((s) => s.name === "FundingLock")!;
-  const commitment = shipped.fiber.scripts.find((s) => s.name === "CommitmentLock")!;
-  const fundingDeps = await Promise.all(funding.cell_deps.map((d) => resolveDep(ckbRpcUrl, d)));
-  const lockCellDep = await defaultLockDep(ckbRpcUrl, lockForKey(faucetKey));
-  return {
-    name: "testnet",
+  const net = await loadTestnetNetwork({
     ckbRpcUrl,
     lspRpcUrl,
-    lspWsUrl,
     operatorToken,
-    faucetKey,
-    fiberLsp: {
-      rpcUrl: lspRpcUrl,
-      wsUrl: lspWsUrl,
-      nodePublicKey: status.public_node_id,
-      network: {
-        currency: "Fibt",
-        fundingLock: funding.script,
-        commitmentLock: commitment.script,
-        commitmentCellDeps: commitment.cell_deps.length,
-        epochDurationMs: 4 * 3600_000,
-        minimumShutdownFee: 100_000_000n,
-        fundingCellDeps: fundingDeps,
-      },
-    },
-    funding: {
-      ckbRpcUrl,
-      lockCellDep,
-      lspLock: info.default_funding_lock_script,
-      channelLock: funding.script,
-      remoteFundingAmount: BigInt(info.auto_accept_channel_ckb_funding_amount),
-      minFundingAmount: BigInt(info.open_channel_auto_accept_min_ckb_funding_amount),
-    },
-  };
+    publicWsUrl: lspWsUrl,
+    shippedConfigPath: env.FNN_TESTNET_CONFIG ?? "/opt/showup/bin/config/testnet/config.yml",
+  });
+  return { name: "testnet", ckbRpcUrl, lspRpcUrl, lspWsUrl, operatorToken, faucetKey, ...net };
 }
 
 function need(env: NodeJS.ProcessEnv, name: string): string {
@@ -344,10 +288,16 @@ export async function newPerson(net: Network, name: string, fundingCkb = net.nam
  * channels and sends what is left back to the faucet wallet.
  */
 export async function withPeople<T extends string>(net: Network, names: readonly T[], run: (people: Record<T, Person>) => Promise<void>): Promise<void> {
+  await withPeopleList(net, names, async (list) => {
+    await run(Object.fromEntries(list.map((p) => [p.name, p])) as Record<T, Person>);
+  });
+}
+
+/** The same, for a number of people that is not known when the code is written. */
+export async function withPeopleList(net: Network, names: readonly string[], run: (people: Person[]) => Promise<void>): Promise<void> {
   const made = await Promise.all(names.map((name) => newPerson(net, name)));
-  const people = Object.fromEntries(made.map((p) => [p.name, p])) as Record<T, Person>;
   try {
-    await run(people);
+    await run(made);
   } finally {
     for (const p of made) {
       await savePerson(p).catch((e) => console.error(`could not save ${p.name}:`, String(e)));

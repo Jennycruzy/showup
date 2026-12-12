@@ -7,6 +7,17 @@ import { signerAction, parseInvoice, paymentHash, transactionHash, verifyInvoice
 import { verifyFunding, verifyInvoice, fundingConfirmed, makeClose, verifyCloseTransaction, sameRaw, stateName, settled, versions, reconcilePayment, rpcNetwork, latest, } from './verification.js';
 import { Mutex, clone, canonical, fromHex, toHex, hash, pubkey, bytesToHex, hexToBytes, randomBytes, } from './utils.js';
 import { FiberLspEvent } from './types.js';
+/** True when the transfer for this payment hash is in neither commitment and not in the channel's pending list. */
+function holdTransferGone(id, records, channel) {
+    const inRecords = [false, true].some((remote) => {
+        const newest = latest(records, remote);
+        return !newest || newest.tlcs.some((t) => t.paymentHash === id);
+    });
+    // The node keeps listing a removed transfer as RemoveAckConfirmed until the next round of signing.
+    const pending = Array.isArray(channel.pending_tlcs) &&
+        channel.pending_tlcs.some((t) => t.payment_hash === id && Object.values(t.status ?? {})[0] !== 'RemoveAckConfirmed');
+    return !inRecords && !pending;
+}
 const TAG = '0xffdc';
 const MAX_INVOICE_DESCRIPTION_BYTES = 639;
 function fundingCommitmentsExchanged(state) {
@@ -825,7 +836,14 @@ export class FiberLspClient {
             : result.status === 'Failed';
         if ((success || failed) && c) {
             const records = await this.records(r, p.info.channelId);
-            if (success ||
+            if (p.hold) {
+                // A held invoice is finished when its own transfer is gone from the channel.
+                p.info.complete =
+                    holdTransferGone(id, records, c) &&
+                        (success ? p.releaseStarted === true : p.resolution === 'cancel' || !records.some((v) => v.tlcs.some((t) => t.paymentHash === id))) &&
+                        (await fundingConfirmed(this.chain, opening, r.info.fiberLsp.network));
+            }
+            else if (success ||
                 (p.resolution === 'cancel' && records.some((v) => v.tlcs.some((t) => t.paymentHash === id)))) {
                 p.info.complete =
                     reconcilePayment(p, records, c, opening) &&
@@ -1169,10 +1187,16 @@ export class FiberLspClient {
             return clone(o.info);
         });
     }
-    async paymentContext(r, channelId) {
+    async paymentContext(r, channelId, hold = false) {
         const opening = this.opening(r, channelId);
         check(opening.stage === 'ready' && opening.info.ready, 'NOT_READY', 'Selected channel is not ready');
-        check(!r.payments.some((p) => !p.info.complete), 'CONFLICT', 'Resolve the existing payment or invoice before starting another operation');
+        if (hold) {
+            // Many invoices may wait for their payers at once. Each one is judged by its own transfer,
+            // not by the channel's balances, so the channel does not have to be at rest.
+            check(await fundingConfirmed(this.chain, opening, r.info.fiberLsp.network), 'VERIFICATION', 'Funding is not confirmed and live');
+            return { opening, records: await this.records(r, channelId), balances: [0n, 0n] };
+        }
+        check(!r.payments.some((p) => !p.info.complete && !p.hold), 'CONFLICT', 'Resolve the existing payment or invoice before starting another operation');
         const records = await this.records(r, channelId);
         const balances = settled(records);
         check(balances, 'NOT_READY', 'Commitment lanes are not fully settled');
@@ -1204,7 +1228,7 @@ export class FiberLspClient {
             check(typeof description === 'string' &&
                 new TextEncoder().encode(description).length <= MAX_INVOICE_DESCRIPTION_BYTES, 'INVALID_ARGUMENT', `Invoice description must be at most ${MAX_INVOICE_DESCRIPTION_BYTES} UTF-8 bytes`);
         return this.run(async (r) => {
-            const { opening, records, balances } = await this.paymentContext(r, options.channelId);
+            const { opening, records, balances } = await this.paymentContext(r, options.channelId, options.paymentHash !== undefined);
             const network = r.info.fiberLsp.network;
             check(options.amount <= opening.info.remoteBalance, 'INVALID_ARGUMENT', 'Insufficient inbound channel liquidity');
             const expiry = options.expirySeconds ?? 3600, final = options.finalTlcExpiryDeltaMs ?? network.minTlcExpiryDeltaMs ?? 9_600_000;
@@ -1257,6 +1281,7 @@ export class FiberLspClient {
                 request,
                 authorization,
                 preimage: preimageHex,
+                ...(options.paymentHash !== undefined ? { hold: true } : {}),
                 startVersions: versions(records),
                 startBalances: [toHex(balances[0]), toHex(balances[1])],
                 sent: false,
@@ -1317,7 +1342,7 @@ export class FiberLspClient {
      * library never marks it finished. It is finished when the money is back exactly where it started.
      */
     async finishIfRestored(r, p) {
-        if (p.info.complete || p.resolution !== 'cancel')
+        if (p.info.complete || p.resolution !== 'cancel' || p.hold)
             return;
         const outgoing = p.info.direction === 'outgoing';
         if (!(outgoing ? p.info.status === 'Failed' : ['Cancelled', 'Expired'].includes(p.info.status)))
