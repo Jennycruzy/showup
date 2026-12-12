@@ -21,8 +21,8 @@ insertAfter("fiber", [
   'announced_node_name: "showup-lsp"',
   // Every deposit is held here, so every write waits for the disk.
   "store_sync_writes: true",
-  // Channels for our own tenants accept up to 1000 CKB of inbound money.
-  "auto_accept_channel_ckb_funding_amount: 100000000000",
+  // Each channel for our own tenants gets 300 CKB of inbound money from the LSP wallet.
+  "auto_accept_channel_ckb_funding_amount: 30000000000",
 ]);
 insertAfter("rpc", [
   'ws_listening_addr: "127.0.0.1:8229"',
