@@ -38,3 +38,21 @@ describe("a node that rejects a good token while it is busy", () => {
     expect(seen).toHaveLength(1);
   });
 });
+
+describe("the client's own calls and socket connections", () => {
+  it("ask again after a rejection and give up after six in a row", async () => {
+    const { FiberLspClient } = await import("../vendor/fiber-lsp-sdk/dist/client.js");
+    const { FiberLspError } = await import("../vendor/fiber-lsp-sdk/dist/errors.js");
+    const client = Object.create(FiberLspClient.prototype) as { askAgainIfRejected<T>(run: () => Promise<T>): Promise<T>; controller: AbortController };
+    client.controller = new AbortController();
+    let calls = 0;
+    expect(await client.askAgainIfRejected(async () => (++calls < 3 ? Promise.reject(new FiberLspError("AUTH", "no")) : "fine"))).toBe("fine");
+    expect(calls).toBe(3);
+    let again = 0;
+    await expect(client.askAgainIfRejected(async () => (++again, Promise.reject(new FiberLspError("AUTH", "no"))))).rejects.toMatchObject({ code: "AUTH" });
+    expect(again).toBe(6);
+    let other = 0;
+    await expect(client.askAgainIfRejected(async () => (++other, Promise.reject(new FiberLspError("NETWORK", "down"))))).rejects.toMatchObject({ code: "NETWORK" });
+    expect(other).toBe(1);
+  }, 15_000);
+});

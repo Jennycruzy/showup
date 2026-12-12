@@ -232,14 +232,27 @@ export class FiberLspClient {
             root.fill(0);
         }
     }
+    /** A busy node can answer "rejected" to a good token; ask again a little later, up to six times, before believing it. */
+    async askAgainIfRejected(run) {
+        for (let attempt = 0;; attempt++) {
+            try {
+                return await run();
+            }
+            catch (error) {
+                if (!(error instanceof FiberLspError && error.code === 'AUTH') || attempt >= 5 || this.controller.signal.aborted)
+                    throw error;
+                await new Promise((resolve) => setTimeout(resolve, 200 * 2 ** attempt));
+            }
+        }
+    }
     async rpc(r, method, params) {
         this.guard();
         check(r.token, 'NOT_READY', 'Missing tenant credential');
         try {
             // Never resend a failed WebSocket request over HTTP: a write may already have reached the server.
-            const result = await this.wait(this.socket?.connected && this.socketToken === r.token
+            const result = await this.wait(this.askAgainIfRejected(() => this.socket?.connected && this.socketToken === r.token
                 ? this.socket.call(method, params, this.options.requestTimeoutMs, this.controller.signal)
-                : new RpcTransport(r.info.fiberLsp.rpcUrl, this.options.fetch, this.options.requestTimeoutMs).call(method, params, r.token, this.controller.signal));
+                : new RpcTransport(r.info.fiberLsp.rpcUrl, this.options.fetch, this.options.requestTimeoutMs).call(method, params, r.token, this.controller.signal)));
             this.guard();
             return result;
         }
@@ -297,7 +310,7 @@ export class FiberLspClient {
         this.socket = socket;
         this.socketToken = r.token;
         try {
-            await socket.connect(url, r.token, this.options.webSocketFactory, this.options.requestTimeoutMs);
+            await this.askAgainIfRejected(() => socket.connect(url, r.token, this.options.webSocketFactory, this.options.requestTimeoutMs));
             this.guard();
             this.reconnectDelay = 500;
             this.nextSigningPollAt = 0;

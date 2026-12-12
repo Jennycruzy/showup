@@ -41,10 +41,21 @@ await withPeopleList(net, [...Array.from({ length: GUESTS }, (_, i) => `guest${i
   await Promise.all(guests.map(async (g) => {
     for (const h of holds.filter((x) => x.guest === g)) await g.client.payInvoice({ channelId: g.channelId, invoice: h.invoice, maxFee: CKB, concurrent: true });
   }));
+  // A payment the node turned away because the channel was busy (TemporaryChannelFailure) is a failed payment, not a lost
+  // deposit: the guest's wallet pays that invoice again, as a real wallet does.
+  let retried = 0;
   await until("all held", async () => {
     const list = await host.client.listPayments();
-    return list.filter((p) => p.status === "Received").length === holds.length || undefined;
-  }, 600_000, 1000);
+    if (list.filter((p) => p.status === "Received").length === holds.length) return true;
+    for (const g of guests) {
+      const failed = new Set((await g.client.listPayments()).filter((p) => p.status === "Failed").map((p) => p.paymentHash));
+      for (const h of holds.filter((x) => x.guest === g && failed.has(x.hash))) {
+        await g.client.payInvoice({ channelId: g.channelId, invoice: h.invoice, maxFee: CKB, concurrent: true }).then(() => retried++, () => undefined);
+      }
+    }
+    return undefined;
+  }, 900_000, 5000);
+  note("payments paid again after a busy channel", { retried });
   note("every deposit is held", { count: holds.length });
 
   // The host's wallet is closed while nothing is decided.
