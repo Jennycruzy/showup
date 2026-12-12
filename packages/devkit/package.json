@@ -1,0 +1,16 @@
+{
+  "name": "@showup/devkit",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "@ckb-ccc/core": "^1.14.0",
+    "@showup/wallet": "workspace:*",
+    "fiber-lsp-sdk": "workspace:*",
+    "js-yaml": "^5.4.1"
+  },
+  "scripts": {
+    "hold": "tsx src/hold.ts",
+    "refund": "tsx src/refund.ts"
+  }
+}
