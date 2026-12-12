@@ -50,6 +50,12 @@ importers:
 
   packages/fiber: {}
 
+  packages/record:
+    dependencies:
+      '@ckb-ccc/core':
+        specifier: ^1.14.0
+        version: 1.24.0(typescript@5.9.3)
+
   packages/wallet:
     dependencies:
       '@ckb-ccc/core':
