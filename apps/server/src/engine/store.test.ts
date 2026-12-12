@@ -123,3 +123,22 @@ describe("store", () => {
     expect(new Store(openDb(path)).host("h1")?.name).toBe("Tunde");
   });
 });
+
+describe("a database made before the newest columns", () => {
+  it("gets them added and keeps its rows", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { DatabaseSync } = await import("node:sqlite");
+    const path = join(mkdtempSync(join(tmpdir(), "old-")), "old.db");
+    const old = new DatabaseSync(path);
+    old.exec("create table hosts (id text primary key, name text not null, currency text not null default 'CKB', door_pub text not null, wallet_ref text, api_key_hash text, ours integer not null default 0, created integer not null);");
+    old.exec("create table events (id text primary key, host text not null, kind text not null default 'EVENT', title text not null, place text not null default '', start integer not null, end_at integer, spots integer not null, deposit integer not null, grace_min integer not null, free_cancel_h integer not null, lock_window_h integer not null default 24, label text not null default 'PUBLIC', status text not null default 'active', created integer not null);");
+    old.exec("create table rsvps (id text primary key, event text not null, label text not null default 'PUBLIC', guest_ref text not null, hash text not null unique, secret_enc text not null, invoice text, final_delta_ms integer, deadline integer, state text not null default 'booked', waitlist_pos integer, pending_to text, pending_since integer, locked_at integer, decided_at integer, created integer not null);");
+    old.exec("insert into hosts (id, name, door_pub, created) values ('h1','Tunde','ab',1); insert into events (id, host, title, start, spots, deposit, grace_min, free_cancel_h, created) values ('e1','h1','Meetup',5,3,10,1,1,1);");
+    old.close();
+    const store = new Store(openDb(path));
+    expect(store.event("e1")).toMatchObject({ title: "Meetup", lock_close_min: 240, door_open_min: 180 });
+    expect(openDb(path)).toBeTruthy();
+  });
+});

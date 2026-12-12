@@ -92,6 +92,7 @@ export function openDb(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
   db.exec("pragma journal_mode = wal; pragma synchronous = full; pragma foreign_keys = on; pragma busy_timeout = 5000;");
   db.exec(SCHEMA);
+  migrate(db);
   return db;
 }
 
@@ -105,5 +106,19 @@ export function transaction<T>(db: DatabaseSync, work: () => T): T {
   } catch (error) {
     db.exec("rollback");
     throw error;
+  }
+}
+
+/** Columns added after the first release, added to a database that was made before them. */
+const ADDED: [table: string, column: string, definition: string][] = [
+  ["events", "lock_close_min", "integer not null default 240"],
+  ["events", "door_open_min", "integer not null default 180"],
+  ["rsvps", "refund_by", "integer"],
+];
+
+export function migrate(db: DatabaseSync): void {
+  for (const [table, column, definition] of ADDED) {
+    const have = (db.prepare(`pragma table_info(${table})`).all() as unknown as { name: string }[]).some((c) => c.name === column);
+    if (!have) db.exec(`alter table ${table} add column ${column} ${definition}`);
   }
 }
