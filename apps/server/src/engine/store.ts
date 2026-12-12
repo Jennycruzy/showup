@@ -64,6 +64,10 @@ export function canMove(from: RsvpState, to: RsvpState): boolean {
 export class Store {
   constructor(readonly db: DatabaseSync) {}
 
+  setHostWallet(id: string, sealed: string | null): void {
+    this.db.prepare("update hosts set wallet_ref = ? where id = ?").run(sealed, id);
+  }
+
   insertHost(h: Omit<HostRow, "wallet_ref"> & { wallet_ref?: string | null }): void {
     this.db.prepare("insert into hosts (id, name, currency, door_pub, wallet_ref, ours, created) values (?,?,?,?,?,?,?)").run(h.id, h.name, h.currency, h.door_pub, h.wallet_ref ?? null, h.ours, h.created);
   }

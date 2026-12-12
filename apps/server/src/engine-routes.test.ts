@@ -5,7 +5,7 @@ import { openDb } from "./engine/db.js";
 import { Engine } from "./engine/engine.js";
 import { FakeNetwork } from "./engine/fake.js";
 import { Store } from "./engine/store.js";
-import { RULE_TEXT, registerEngineRoutes } from "./engine-routes.js";
+import { RULE_TEXT, openToken, registerEngineRoutes } from "./engine-routes.js";
 
 const T0 = 1_790_000_000_000;
 const START = T0 + 30 * HOUR;
@@ -182,6 +182,25 @@ describe("a guest's journey", () => {
     const d = (await post(s, "/api/events/e1/rsvp", { guestRef: "d" })).json();
     expect(d.waitlistPos).toBe(1);
     expect((await post(s, `/api/rsvps/${d.id}/prepare`)).statusCode).toBe(409);
+  });
+});
+
+describe("the host's wallet token", () => {
+  it("is kept sealed, only for the host who signs, and opens again", async () => {
+    const s = await setup();
+    const app = Fastify();
+    registerEngineRoutes(app, s.engine, sign.publicKey, () => s.clock.now, { sealKey });
+    const token = "tenant-token-".padEnd(40, "x");
+    expect((await app.inject({ method: "POST", url: "/api/hosts/h1/wallet", payload: { token } })).statusCode).toBe(401);
+    const ok = await app.inject({ method: "POST", url: "/api/hosts/h1/wallet", headers: s.auth(), payload: { token } });
+    expect(ok.json()).toEqual({ ok: true });
+    const stored = s.engine.store.host("h1")!.wallet_ref!;
+    expect(stored).not.toContain(token);
+    expect(openToken(stored, sealKey)).toBe(token);
+  });
+  it("is refused without a seal key on the server", async () => {
+    const s = await setup();
+    expect((await post(s, "/api/hosts/h1/wallet", { token: "x".repeat(30) }, s.auth())).statusCode).toBe(400);
   });
 });
 

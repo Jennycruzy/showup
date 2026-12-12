@@ -13,7 +13,7 @@ import { evidenceRow, writeEvidence } from "./engine/evidence.js";
 import { startKeeper } from "./engine/keeper.js";
 import { LspPorts } from "./engine/lsp-ports.js";
 import { Store } from "./engine/store.js";
-import { registerEngineRoutes } from "./engine-routes.js";
+import { openToken, registerEngineRoutes } from "./engine-routes.js";
 import { OursHosts, walletFromPerson } from "./ours-hosts.js";
 import { OursDoorKeys, registerOursAdmin } from "./ours-admin.js";
 import { readConfig } from "./config.js";
@@ -125,7 +125,12 @@ for (const row of store.db.prepare("select id from hosts where ours = 1").all() 
 }
 const ports = new LspPorts({
   operator: node,
-  hostRpc: (hostId) => oursHosts.rpcFor(hostId),
+  hostRpc: (hostId) => {
+    const ours = oursHosts.rpcFor(hostId);
+    if (ours) return ours;
+    const sealed = store.host(hostId)?.wallet_ref;
+    return sealed ? new FiberRpc({ url: config.LSP_RPC_URL, token: openToken(sealed, config.ENGINE_SECRET_KEY) }) : undefined;
+  },
   hostOf: (hash) => {
     const r = store.rsvpByHash(hash);
     return r ? store.event(r.event)?.host : undefined;
@@ -176,6 +181,7 @@ const app = buildApp({
 
 registerEngineRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY), Date.now, {
   makeOursInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs),
+  sealKey: config.ENGINE_SECRET_KEY,
 });
 registerOursAdmin(app, engine, { adminKey: config.ADMIN_KEY, keys: new OursDoorKeys(`${config.DATA_DIR}/ours-door-keys.json`), warm: (hostId) => void oursHosts.wallet(hostId).catch((e) => console.error(`host wallet for ${hostId} failed:`, String(e))) });
 

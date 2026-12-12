@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { EngineError, checkHostAuth, newSigningKey, publicKeyOf, sentence, type Code } from "@showup/engine";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { Engine } from "./engine/engine.js";
 import type { RsvpRow } from "./engine/store.js";
 
@@ -23,6 +24,8 @@ export interface EngineRouteOptions {
   prepareWaitMs?: number;
   /** How long a watch call waits for a change. */
   watchMs?: number;
+  /** Seals the host wallet tokens in the database. */
+  sealKey?: string;
 }
 
 export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signPublicKey: string, now: () => number = Date.now, options: EngineRouteOptions = {}): void {
@@ -266,6 +269,16 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
     }
   });
 
+  /** The host's wallet gives the engine its access token, so the engine can read the host's invoices. Sealed in the database. */
+  app.post("/api/hosts/:host/wallet", async (req, reply) => {
+    const { host } = req.params as { host: string };
+    if (!hostGuard(req, reply, host)) return reply;
+    const body = z.object({ token: z.string().min(20).max(4000) }).safeParse(req.body);
+    if (!body.success || !options.sealKey) return fail(reply, new EngineError("BAD_REQUEST"));
+    engine.store.setHostWallet(host, sealToken(body.data.token, options.sealKey));
+    return { ok: true };
+  });
+
   // ---- the host's wallet: what it has to do next
   app.get("/api/hosts/:host/tasks", async (req, reply) => {
     const { host } = req.params as { host: string };
@@ -301,3 +314,18 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
 
 export { newSigningKey, publicKeyOf };
 export type { Code };
+
+/** AES-256-GCM for a short text. */
+export function sealToken(token: string, keyHex: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", Buffer.from(keyHex.replace(/^0x/, ""), "hex"), iv);
+  const body = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64");
+}
+
+export function openToken(sealed: string, keyHex: string): string {
+  const raw = Buffer.from(sealed, "base64");
+  const decipher = createDecipheriv("aes-256-gcm", Buffer.from(keyHex.replace(/^0x/, ""), "hex"), raw.subarray(0, 12));
+  decipher.setAuthTag(raw.subarray(12, 28));
+  return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8");
+}
