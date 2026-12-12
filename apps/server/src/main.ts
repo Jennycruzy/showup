@@ -4,7 +4,18 @@ import { FiberRpc } from "@showup/fiber";
 import { ccc } from "@ckb-ccc/core";
 import { CKB, rpcCall } from "@showup/wallet";
 import { Person, loadTestnetNetwork, type LspNetwork } from "@showup/wallet/node";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { publicKeyOf } from "@showup/engine";
 import { buildApp, type Deps } from "./app.js";
+import { openDb } from "./engine/db.js";
+import { Engine } from "./engine/engine.js";
+import { evidenceRow, writeEvidence } from "./engine/evidence.js";
+import { startKeeper } from "./engine/keeper.js";
+import { LspPorts } from "./engine/lsp-ports.js";
+import { Store } from "./engine/store.js";
+import { registerEngineRoutes } from "./engine-routes.js";
+import { OursHosts, walletFromPerson } from "./ours-hosts.js";
+import { OursDoorKeys, registerOursAdmin } from "./ours-admin.js";
 import { readConfig } from "./config.js";
 import { Faucet } from "./faucet.js";
 
@@ -84,6 +95,56 @@ void (async () => {
   console.log("probe host ready");
 })().catch((e) => console.error("probe host failed:", String(e)));
 
+// The engine: deposits, rules, keeper.
+mkdirSync(config.DATA_DIR, { recursive: true });
+const store = new Store(openDb(config.DB_PATH));
+const personEnv = {
+  net: { label: "CKB testnet", fiberLsp: net.fiberLsp, funding: net.funding },
+  lspRpcUrl: config.LSP_RPC_URL,
+  operatorToken: config.LSP_BISCUIT,
+  dir: `${config.DATA_DIR}/people`,
+  password: config.DATA_PASSWORD,
+  async fund(lock: Parameters<Faucet["send"]>[0], amount: bigint) {
+    const sent = await faucet.send(lock, Number(amount / CKB));
+    for (let i = 0; i < 90; i++) {
+      const r = await rpcCall<{ tx_status: { status: string } } | null>(config.CKB_RPC_URL, "get_transaction", [sent.txHash]);
+      if (r?.tx_status.status === "committed") return;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+    throw new Error("the test coins did not arrive");
+  },
+};
+const oursHosts = new OursHosts(async (hostId) => {
+  const name = `ours-${hostId}`;
+  const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await Person.create(personEnv, name, 300n);
+  return walletFromPerson(person, config.LSP_RPC_URL);
+});
+const ports = new LspPorts({
+  operator: node,
+  hostRpc: (hostId) => oursHosts.rpcFor(hostId),
+  hostOf: (hash) => {
+    const r = store.rsvpByHash(hash);
+    return r ? store.event(r.event)?.host : undefined;
+  },
+  ours: oursHosts,
+});
+const engine = new Engine(store, ports, {
+  sealKey: config.ENGINE_SECRET_KEY,
+  signKey: config.ENGINE_SIGN_KEY,
+  onFinal: (rsvp, log, pendingSince) => writeEvidence(`${config.DATA_DIR}/evidence/runs.jsonl`, evidenceRow(rsvp, log, pendingSince)),
+});
+const alertLog = `${config.DATA_DIR}/ALERTS.log`;
+const keeper = startKeeper(engine, {
+  intervalMs: 10_000,
+  log: (text) => console.log(text),
+  onAlert: (alert) => {
+    const line = `${new Date(alert.at).toISOString()} [${alert.kind}] ${alert.body}`;
+    console.log(`ALERT ${line}`);
+    appendFileSync(alertLog, `${line}\n`);
+  },
+});
+process.on("SIGTERM", () => keeper.stop());
+
 const app = buildApp({
   webDir: config.WEB_DIR,
   publicBaseUrl: config.PUBLIC_BASE_URL,
@@ -96,6 +157,11 @@ const app = buildApp({
     return probeHost;
   },
 });
+
+registerEngineRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY), Date.now, {
+  makeOursInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs),
+});
+registerOursAdmin(app, engine, { adminKey: config.ADMIN_KEY, keys: new OursDoorKeys(`${config.DATA_DIR}/ours-door-keys.json`) });
 
 await app.listen({ port: config.PORT, host: config.HOST });
 console.log(`showup server listening on ${config.HOST}:${config.PORT}`);

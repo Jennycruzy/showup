@@ -10,6 +10,12 @@ const schema = z.object({
   LSP_BISCUIT: z.string().min(10),
   FAUCET_KEY_FILE: z.string().min(1),
   FNN_TESTNET_CONFIG: z.string().default("/opt/showup/bin/config/testnet/config.yml"),
+  /** Seals deposit secrets in the database. Losing it loses every held secret, so it is backed up privately. */
+  ENGINE_SECRET_KEY: z.string().regex(/^[0-9a-f]{64}$/),
+  /** Signs release notices. */
+  ENGINE_SIGN_KEY: z.string().regex(/^[0-9a-f]{64}$/),
+  ADMIN_KEY: z.string().min(16),
+  DB_PATH: z.string().default("/opt/showup/data/showup.db"),
   DATA_DIR: z.string().default("/opt/showup/data"),
   /** Protects the saved wallet state of the wallets we run. */
   DATA_PASSWORD: z.string().min(12),
