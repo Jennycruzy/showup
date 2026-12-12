@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { ccc } from "@ckb-ccc/core";
 import type { Hex } from "fiber-lsp-sdk";
 import { CKB } from "@showup/wallet";
-import { devnet, newPerson, randomKey, sleep, until, type Person } from "./lib.js";
+import { network, randomKey, sleep, until, withPeople, type Person } from "./lib.js";
 
 const log: Record<string, unknown>[] = [];
 const t0 = Date.now();
@@ -16,9 +16,9 @@ const note = (event: string, extra: Record<string, unknown> = {}) => {
   console.log(JSON.stringify(row));
 };
 
-const net = await devnet();
-const [guest, host] = await Promise.all([newPerson(net, "guest"), newPerson(net, "host")]);
-note("ready");
+const net = await network();
+let guest!: Person;
+let host!: Person;
 
 async function settledAndReady(person: Person) {
   await until(`${person.name} ready for the next operation`, async () => {
@@ -78,9 +78,14 @@ async function asleep() {
   note("asleep: guest payment complete after wake");
 }
 
-await awake();
-await asleep();
+await withPeople(net, ["guest", "host"] as const, async (people) => {
+  guest = people.guest;
+  host = people.host;
+  note("ready");
+  await awake();
+  await asleep();
+});
 const dir = process.env.PROBE_RECORD_DIR ?? tmpdir();
 mkdirSync(dir, { recursive: true });
-writeFileSync(join(dir, "cheat-devnet.json"), JSON.stringify(log, null, 2));
+writeFileSync(join(dir, `cheat-${net.name}.json`), JSON.stringify(log, null, 2));
 process.exit(0);

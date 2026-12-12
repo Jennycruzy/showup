@@ -1,11 +1,11 @@
 // Shared setup for the runnable checks against the local test network and testnet.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ccc } from "@ckb-ccc/core";
 import { load } from "js-yaml";
 import { FiberLspClient, MemoryStorage, fiberlsp } from "fiber-lsp-sdk";
-import type { FiberLspConfig, Hex, Script } from "fiber-lsp-sdk";
+import type { CellDep, FiberLspConfig, Hex, Script } from "fiber-lsp-sdk";
 import {
   CKB,
   chainProvider,
@@ -85,7 +85,7 @@ export async function devnet(): Promise<Network> {
         commitmentCellDeps: funding.cell_deps.length,
         epochDurationMs: 4 * 3600_000,
         minimumShutdownFee: 100_000_000n,
-        fundingCellDeps: funding.cell_deps as never,
+        fundingCellDeps: (funding.cell_deps as unknown as { cell_dep: CellDep }[]).map((entry) => entry.cell_dep),
       },
     },
     funding: {
@@ -99,6 +99,89 @@ export async function devnet(): Promise<Network> {
   };
 }
 
+interface ShippedConfig {
+  fiber: { scripts: { name: string; script: Script; cell_deps: ShippedDep[] }[] };
+}
+type ShippedDep =
+  | { cell_dep: { out_point: { tx_hash: Hex; index: Hex }; dep_type: "code" | "dep_group" } }
+  | { type_id: Script };
+
+/** A dependency the node ships either as a cell or as a type id; the library wants the live cell's out point. */
+async function resolveDep(ckbRpcUrl: string, dep: ShippedDep): Promise<CellDep> {
+  if ("cell_dep" in dep) return dep.cell_dep;
+  const found = await rpcCall<{ objects: { out_point: { tx_hash: Hex; index: Hex } }[] }>(ckbRpcUrl, "get_cells", [
+    { script: dep.type_id, script_type: "type" },
+    "asc",
+    "0x2",
+  ]);
+  if (found.objects.length !== 1) throw new Error("a shipped dependency does not resolve to exactly one live cell");
+  return { out_point: found.objects[0]!.out_point, dep_type: "code" };
+}
+
+/** The CKB test network, through our own LSP. Paths and addresses come from the environment. */
+export async function testnet(env = process.env): Promise<Network> {
+  const ckbRpcUrl = env.CKB_RPC_URL ?? "https://testnet.ckbapp.dev/";
+  const lspRpcUrl = env.LSP_RPC_URL ?? "http://127.0.0.1:8227";
+  const lspWsUrl = env.LSP_WS_URL ?? "ws://127.0.0.1:8229";
+  const operatorToken = readFileSync(need(env, "LSP_OPERATOR_TOKEN_FILE"), "utf8").trim();
+  const faucetKey = readFileSync(need(env, "FAUCET_KEY_FILE"), "utf8").trim() as Hex;
+  // YAML reads an unquoted 0x value as a number; the node's file needs them kept as text.
+  const shippedText = readFileSync(env.FNN_TESTNET_CONFIG ?? "/opt/showup/bin/config/testnet/config.yml", "utf8").replace(
+    /^(\s*(?:- )?[a-z_]+:\s*)(0x[0-9a-fA-F]*)(\s*(?:#.*)?)$/gm,
+    '$1"$2"$3',
+  );
+  const shipped = load(shippedText) as ShippedConfig;
+  const info = await rpcCall<{
+    default_funding_lock_script: Script;
+    auto_accept_channel_ckb_funding_amount: Hex;
+    open_channel_auto_accept_min_ckb_funding_amount: Hex;
+  }>(lspRpcUrl, "node_info", [], operatorToken);
+  const status = await rpcCall<{ public_node_id: string }>(lspRpcUrl, "lsp_get_status", [], operatorToken);
+  const funding = shipped.fiber.scripts.find((s) => s.name === "FundingLock")!;
+  const commitment = shipped.fiber.scripts.find((s) => s.name === "CommitmentLock")!;
+  const fundingDeps = await Promise.all(funding.cell_deps.map((d) => resolveDep(ckbRpcUrl, d)));
+  const lockCellDep = await defaultLockDep(ckbRpcUrl, lockForKey(faucetKey));
+  return {
+    name: "testnet",
+    ckbRpcUrl,
+    lspRpcUrl,
+    lspWsUrl,
+    operatorToken,
+    faucetKey,
+    fiberLsp: {
+      rpcUrl: lspRpcUrl,
+      wsUrl: lspWsUrl,
+      nodePublicKey: status.public_node_id,
+      network: {
+        currency: "Fibt",
+        fundingLock: funding.script,
+        commitmentLock: commitment.script,
+        commitmentCellDeps: commitment.cell_deps.length,
+        epochDurationMs: 4 * 3600_000,
+        minimumShutdownFee: 100_000_000n,
+        fundingCellDeps: fundingDeps,
+      },
+    },
+    funding: {
+      ckbRpcUrl,
+      lockCellDep,
+      lspLock: info.default_funding_lock_script,
+      channelLock: funding.script,
+      remoteFundingAmount: BigInt(info.auto_accept_channel_ckb_funding_amount),
+      minFundingAmount: BigInt(info.open_channel_auto_accept_min_ckb_funding_amount),
+    },
+  };
+}
+
+function need(env: NodeJS.ProcessEnv, name: string): string {
+  const value = env[name];
+  if (!value) throw new Error(`set ${name}`);
+  return value;
+}
+
+/** The network the checks run on: NETWORK=testnet for the CKB test network, otherwise the local one. */
+export const network = (): Promise<Network> => (process.env.NETWORK === "testnet" ? testnet() : devnet());
+
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function until<T>(what: string, fn: () => Promise<T | undefined | false>, timeoutMs = 120_000, stepMs = 500): Promise<T> {
@@ -111,9 +194,9 @@ export async function until<T>(what: string, fn: () => Promise<T | undefined | f
   }
 }
 
-/** Sends CKB from the test faucet key on the local chain and waits for it to be committed. */
+/** Sends CKB from the faucet key and waits for the transaction to be committed. */
 let fundingQueue: Promise<unknown> = Promise.resolve();
-export function fundOnDevnet(net: Network, to: Script, amount: bigint): Promise<void> {
+export function fundWallet(net: Network, to: Script, amount: bigint): Promise<void> {
   const next = fundingQueue.then(() => sendFunds(net, to, amount));
   fundingQueue = next.catch(() => undefined);
   return next;
@@ -141,7 +224,7 @@ async function sendFundsOnce(net: Network, to: Script, amount: bigint): Promise<
   tx.outputsData = ["0x"];
   await tx.completeInputsByCapacity(signer);
   await tx.completeFeeBy(signer, 1000);
-  // The chain's own dependency group, not the public testnet's.
+  // The chain's own dependency group (on the local chain it is not the public testnet's).
   tx.cellDeps = [
     ccc.CellDep.from({
       outPoint: { txHash: net.funding.lockCellDep.out_point.tx_hash, index: net.funding.lockCellDep.out_point.index },
@@ -161,6 +244,7 @@ export interface Person {
   key: Hex;
   lock: Script;
   lsp: fiberlsp;
+  storage: MemoryStorage;
   tenantId: string;
   /** Tenant access token the engine would keep. */
   token?: string;
@@ -168,18 +252,68 @@ export interface Person {
   channelId: Hex;
 }
 
+const PEOPLE_PASSWORD = "check-wallet";
+
+function peopleDir(): string | undefined {
+  const dir = process.env.PEOPLE_DIR;
+  if (dir) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return dir;
+}
+
+function keepKey(name: string, key: Hex): void {
+  const dir = peopleDir();
+  if (!dir) return;
+  const file = join(dir, `${name}-${Date.now()}.key`);
+  writeFileSync(file, `${key}\n`, { mode: 0o600 });
+}
+
+/** Writes the wallet key and the library's own state to PEOPLE_DIR, so money in a channel can be recovered. */
+export async function savePerson(p: Person): Promise<void> {
+  const dir = peopleDir();
+  if (!dir) return;
+  const file = join(dir, `${p.name}.json`);
+  const body = { name: p.name, key: p.key, tenantId: p.tenantId, token: p.token, channelId: p.channelId, backup: await p.storage.exportBackup(PEOPLE_PASSWORD) };
+  writeFileSync(file, JSON.stringify(body), { mode: 0o600 });
+}
+
+/** Closes the channel, waits until the money is back on chain, then sends everything back to the faucet wallet. */
+export async function closeAndSweep(net: Network, p: Person): Promise<void> {
+  await p.client.closeChannel(p.channelId);
+  await until(`${p.name} channel closed`, async () => (await p.client.listChannels()).find((c) => c.channelId === p.channelId)?.closed, net.name === "devnet" ? 120_000 : 1_200_000, 2000);
+  await sweepTo(net, p.key, lockForKey(net.faucetKey));
+  await p.lsp.cleanup(p.tenantId);
+}
+
+/** Sends every plain CKB cell of a key to another lock. */
+export async function sweepTo(net: Network, key: Hex, to: Script): Promise<void> {
+  const client = new ccc.ClientPublicTestnet({ url: net.ckbRpcUrl, fallbacks: [] });
+  const signer = new ccc.SignerCkbPrivateKey(client, key);
+  const tx = ccc.Transaction.from({
+    outputs: [{ lock: { codeHash: to.code_hash, hashType: to.hash_type, args: to.args }, capacity: 100n * CKB }],
+    outputsData: ["0x"],
+  });
+  await tx.completeInputsAll(signer);
+  await tx.completeFeeChangeToOutput(signer, 0, 1000);
+  tx.cellDeps = [ccc.CellDep.from({ outPoint: { txHash: net.funding.lockCellDep.out_point.tx_hash, index: net.funding.lockCellDep.out_point.index }, depType: "depGroup" })];
+  const signed = await signer.signOnlyTransaction(tx);
+  await client.sendTransactionNoCache(signed);
+}
+
 export function randomKey(): Hex {
   return `0x${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex")}` as Hex;
 }
 
 /** A guest or host: fresh key, funded, registered with the LSP, channel open. */
-export async function newPerson(net: Network, name: string, fundingCkb = 1000n): Promise<Person> {
+export async function newPerson(net: Network, name: string, fundingCkb = net.name === "devnet" ? 1000n : 300n): Promise<Person> {
   const key = randomKey();
   const lock = lockForKey(key);
-  await fundOnDevnet(net, lock, (fundingCkb + 200n) * CKB);
+  // The key is written down before any money is sent to it.
+  keepKey(name, key);
+  await fundWallet(net, lock, (fundingCkb + 200n) * CKB);
   let token: string | undefined;
+  const storage = new MemoryStorage();
   const lsp = new fiberlsp({
-    storage: new MemoryStorage(),
+    storage,
     chain: chainProvider(net.ckbRpcUrl),
     onConfirm: () => true,
     pollIntervalMs: 500,
@@ -199,6 +333,39 @@ export async function newPerson(net: Network, name: string, fundingCkb = 1000n):
   const channel = await until(`${name} channel ready`, async () => {
     const channels = await client.listChannels();
     return channels.find((c) => c.ready && c.channelId);
-  }, 180_000, 1000);
-  return { name, key, lock, lsp, tenantId: tenant.tenantId, token, client, channelId: channel.channelId! };
+  }, net.name === "devnet" ? 180_000 : 900_000, 1000);
+  const person: Person = { name, key, lock, lsp, storage, tenantId: tenant.tenantId, token, client, channelId: channel.channelId! };
+  await savePerson(person);
+  return person;
+}
+
+/**
+ * Makes the people a check needs, runs it, then always writes their state down, closes their
+ * channels and sends what is left back to the faucet wallet.
+ */
+export async function withPeople<T extends string>(net: Network, names: readonly T[], run: (people: Record<T, Person>) => Promise<void>): Promise<void> {
+  const made = await Promise.all(names.map((name) => newPerson(net, name)));
+  const people = Object.fromEntries(made.map((p) => [p.name, p])) as Record<T, Person>;
+  try {
+    await run(people);
+  } finally {
+    for (const p of made) {
+      await savePerson(p).catch((e) => console.error(`could not save ${p.name}:`, String(e)));
+    }
+    for (const p of made) {
+      await closeAndSweep(net, p).catch((e) => console.error(`could not close ${p.name}:`, String(e)));
+    }
+  }
+}
+
+/** Cancels a held invoice the way the engine does, then lets the guest's wallet approve the refund. Returns the milliseconds it took. */
+export async function releaseHeld(net: Network, guest: Person, host: Person, paymentHash: Hex): Promise<number> {
+  const started = Date.now();
+  await rpcCall(net.lspRpcUrl, "cancel_invoice", { payment_hash: paymentHash }, host.token);
+  await until("host invoice cancelled", async () => (await host.client.getPayment({ paymentHash, direction: "incoming" }))?.status === "Cancelled", 60_000, 200);
+  await until("refund finished", async () => {
+    await guest.client.approveRefund({ paymentHash });
+    return (await guest.client.getPayment({ paymentHash, direction: "outgoing" }))?.complete === true;
+  }, 120_000, 1000);
+  return Date.now() - started;
 }

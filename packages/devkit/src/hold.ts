@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { ccc } from "@ckb-ccc/core";
 import type { Hex } from "fiber-lsp-sdk";
 import { CKB, rpcCall } from "@showup/wallet";
-import { devnet, newPerson, randomKey, sleep, until, type Person } from "./lib.js";
+import { network, randomKey, sleep, until, withPeople, type Person } from "./lib.js";
 
 const log: Record<string, unknown> = {};
 const t0 = Date.now();
@@ -22,7 +22,7 @@ function secretAndHash() {
   return { secret, hash };
 }
 
-async function holdOnce(net: Awaited<ReturnType<typeof devnet>>, guest: Person, host: Person, mode: "settle" | "cancel") {
+async function holdOnce(net: Awaited<ReturnType<typeof network>>, guest: Person, host: Person, mode: "settle" | "cancel") {
   const { secret, hash } = secretAndHash();
   const amount = 50n * CKB;
   const made = await host.client.createInvoice({
@@ -87,15 +87,16 @@ async function holdOnce(net: Awaited<ReturnType<typeof devnet>>, guest: Person, 
   }
 }
 
-const net = await devnet();
-mark("devnet read");
-const [guest, host] = await Promise.all([newPerson(net, "guest"), newPerson(net, "host")]);
-mark("guest and host ready (registered, funded, channel open)");
-await holdOnce(net, guest, host, "settle");
-await holdOnce(net, guest, host, "cancel");
+const net = await network();
+mark("network read", { name: net.name });
+await withPeople(net, ["guest", "host"] as const, async ({ guest, host }) => {
+  mark("guest and host ready (registered, funded, channel open)");
+  await holdOnce(net, guest, host, "settle");
+  await holdOnce(net, guest, host, "cancel");
+});
 
 const dir = process.env.PROBE_RECORD_DIR ?? tmpdir();
 mkdirSync(dir, { recursive: true });
-writeFileSync(join(dir, "hold-devnet.json"), JSON.stringify(log, null, 2));
+writeFileSync(join(dir, `hold-${net.name}.json`), JSON.stringify(log, null, 2));
 console.log("record written to", dir);
 process.exit(0);
