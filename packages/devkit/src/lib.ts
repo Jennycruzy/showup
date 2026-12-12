@@ -180,7 +180,7 @@ async function sendFundsOnce(net: Network, to: Script, amount: bigint): Promise<
   await until("funding transaction", async () => {
     const r = await rpcCall<{ tx_status: { status: string } } | null>(net.ckbRpcUrl, "get_transaction", [hash]);
     return r?.tx_status.status === "committed";
-  }, 60_000, 700);
+  }, 300_000, 1500);
 }
 
 export interface Person {
