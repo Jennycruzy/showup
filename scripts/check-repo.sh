@@ -78,7 +78,7 @@ ident_of() { # strip the timestamp from a git ident
 }
 
 check_message_text() { # stdin: message
-  local msg subject trailers other
+  local msg subject trailers
   msg=$(grep -vE '^#' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
   subject=$(printf '%s\n' "$msg" | head -1)
   [ -z "$subject" ] && bad "empty commit message"
@@ -87,20 +87,7 @@ check_message_text() { # stdin: message
   grep -qE '^[0-9a-f]{40}$' <<<"$msg" && bad "message holds a bare hash"
   trailers=$(grep -iE '^co-authored-by:' <<<"$msg" || true)
   grep -qiE '^signed-off-by:' <<<"$msg" && bad "no sign-off lines"
-  local line
-  while IFS= read -r line; do
-    [ -z "$line" ] && continue
-    [ "$line" = "Co-authored-by: $JENNY_IDENT" ] || [ "$line" = "Co-authored-by: $HOLLY_IDENT" ] || bad "only the two teammates may appear in Co-authored-by"
-  done <<<"$trailers"
-  case "$MSG_AUTHOR" in
-    "$JENNY_IDENT") other="Co-authored-by: $HOLLY_IDENT" ;;
-    "$HOLLY_IDENT") other="Co-authored-by: $JENNY_IDENT" ;;
-    *) other="" ;;
-  esac
-  # The trailer is optional. When it is there it names the other teammate, once.
-  if [ -n "$other" ] && [ -n "$trailers" ]; then
-    [ "$trailers" = "$other" ] || bad "a Co-authored-by line may only name the other teammate, once"
-  fi
+  [ -n "$trailers" ] && bad "no Co-authored-by line is allowed"
 }
 
 case "${1:-}" in

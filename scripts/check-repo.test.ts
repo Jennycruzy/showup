@@ -27,21 +27,14 @@ describe("commit message check", () => {
   const withHolly = `Release the deposit at the door\n\nCo-authored-by: ${holly}`;
   const withJenny = `Release the deposit at the door\n\nCo-authored-by: ${jenny}`;
 
-  it("accepts either teammate with the other as trailer", () => {
-    expect(message(withHolly).status).toBe(0);
-    expect(message(withJenny, holly).status).toBe(0);
-  });
-
-  it("accepts a message without the trailer", () => {
+  it("accepts a plain message from either teammate", () => {
     expect(message("Release the deposit at the door").status).toBe(0);
     expect(message("Release the deposit at the door", holly).status).toBe(0);
   });
 
-  it("rejects the author's own name as trailer", () => {
-    expect(message(withJenny).status).toBe(1);
-  });
-
-  it("rejects a third co-author", () => {
+  it("rejects any Co-authored-by line", () => {
+    expect(message(withHolly).status).toBe(1);
+    expect(message(withJenny, holly).status).toBe(1);
     expect(message(`${withHolly}\nCo-authored-by: Someone <a@b.example>`).status).toBe(1);
   });
 
