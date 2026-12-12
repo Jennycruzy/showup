@@ -3,7 +3,7 @@ import { RpcTransport, isInvoiceCreationRejected, isMissing } from './rpc.js';
 import { SigningSubscription } from './subscription.js';
 import { validateRecord } from './manager.js';
 import { recordKey } from './state.js';
-import { signerAction, parseInvoice, paymentHash, transactionHash, verifyInvoiceResponse, validatePublicKey, } from './wasm/index.js';
+import { signerAction, parseInvoice, paymentHash, transactionHash, verifyInvoiceResponse, validatePublicKey, clearSignerCache, } from './wasm/index.js';
 import { verifyFunding, verifyInvoice, fundingConfirmed, makeClose, verifyCloseTransaction, sameRaw, stateName, settled, versions, reconcilePayment, rpcNetwork, latest, } from './verification.js';
 import { Mutex, clone, canonical, fromHex, toHex, hash, pubkey, bytesToHex, hexToBytes, randomBytes, } from './utils.js';
 import { FiberLspEvent } from './types.js';
@@ -65,6 +65,7 @@ export class FiberLspClient {
         this.unlisten = options.storage.onLock((ids) => {
             if (ids === null || ids.includes(tenantId)) {
                 this.keyGeneration++;
+                clearSignerCache();
                 this.paused = true;
                 this.restored = false;
                 this.controller.abort();
@@ -1394,6 +1395,29 @@ export class FiberLspClient {
         return secret;
     }
     /**
+     * Approves the refund of several payments in one step: one pass over the wallet's state, not one per payment.
+     */
+    async approveRefunds({ paymentHashes }) {
+        paymentHashes.forEach((h) => hash(h));
+        return this.run(async (r) => {
+            for (const id of paymentHashes) {
+                const p = r.payments.find((entry) => entry.info.direction === 'outgoing' && entry.info.paymentHash === id);
+                check(p, 'NOT_FOUND', 'No payment with this payment hash');
+                if (!p.info.complete && !p.resolution) {
+                    await this.action(r, { action: 'cancel', channelId: p.info.channelId, paymentHash: id });
+                    p.resolution = 'cancel';
+                    await this.save(r);
+                }
+            }
+            await this.sync(r);
+            for (const id of paymentHashes) {
+                const p = r.payments.find((entry) => entry.info.direction === 'outgoing' && entry.info.paymentHash === id);
+                await this.finishIfRestored(r, p);
+            }
+            return paymentHashes.map((id) => clone(r.payments.find((entry) => entry.info.direction === 'outgoing' && entry.info.paymentHash === id).info));
+        });
+    }
+    /**
      * Approves the refund of a payment this wallet sent, once the engine has said it was released.
      * Approving a cancellation can only return the money to this wallet.
      */
@@ -1602,6 +1626,7 @@ export class FiberLspClient {
         this.signingUpdates.clear();
         this.listeners.clear();
         this.unlisten();
+        clearSignerCache();
         // Every externally visible mutation was already committed before transport;
         // waiting for the queue also waits for in-flight wallet/confirmation work.
         this.cleanupPromise = this.queue

@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const clear_cache: () => void;
 export const close_template: (a: number, b: number) => [number, number, number, number];
 export const create_identity: () => any;
 export const execute: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => any;

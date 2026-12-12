@@ -2,6 +2,11 @@
 /* eslint-disable */
 
 /**
+ * Forgets the decoded wallet state the signer keeps in memory between calls. Call when the wallet locks.
+ */
+export function clear_cache(): void;
+
+/**
  * Construct exact cooperative-close outputs and fee from trusted terms. The
  * remote proposal and committed transaction must match this template.
  */
@@ -27,6 +32,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly clear_cache: () => void;
     readonly close_template: (a: number, b: number) => [number, number, number, number];
     readonly create_identity: () => any;
     readonly execute: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => any;

@@ -1,6 +1,13 @@
 /* @ts-self-types="./fiber_lsp_sdk_wasm.d.ts" */
 
 /**
+ * Forgets the decoded wallet state the signer keeps in memory between calls. Call when the wallet locks.
+ */
+export function clear_cache() {
+    wasm.clear_cache();
+}
+
+/**
  * Construct exact cooperative-close outputs and fee from trusted terms. The
  * remote proposal and committed transaction must match this template.
  * @param {string} args
@@ -258,7 +265,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 95, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 96, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__hdf59f002d03f62ce);
             return ret;
         },

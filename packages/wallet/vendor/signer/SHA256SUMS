@@ -1,4 +1,4 @@
-752659cc9c46ff6c1817942bcd9b8ccf47127555ad950856ce15c3a8974dd19c  fiber-lsp-sdk/dist/wasm/fiber_lsp_sdk_wasm.js
-9f4e20d92894df5bbba401e168b5cd9d7608f12ffde70a8410b23e09bbebc992  fiber-lsp-sdk/dist/wasm/fiber_lsp_sdk_wasm.d.ts
-7b841a8f82cb38e3e58579084f6dc4b3dfc922a1a216de98287fe7993708e493  fiber-lsp-sdk/dist/wasm/fiber_lsp_sdk_wasm_bg.wasm
-3e62e3a4a434ca6f7296ea666be1426a09c49fb3df0f4670736fd5b54fa5e0d2  fiber-lsp-sdk/dist/wasm/fiber_lsp_sdk_wasm_bg.wasm.d.ts
+94a046c51e3ee75bfc709752d819265e2f4ea5fd5e8427913680e339a2e5a068  fiber-lsp-sdk/dist/wasm/fiber_lsp_sdk_wasm.js
+3f9e78b0e01987629ea9807c7a7885fb3aa07ca5572dd6e66a50f4edd7c82b84  fiber-lsp-sdk/dist/wasm/fiber_lsp_sdk_wasm.d.ts
+770806ad1d2ad7b1d2cc9fa9d9f8490d167ce430f942bafa66ef12fd9f775e0b  fiber-lsp-sdk/dist/wasm/fiber_lsp_sdk_wasm_bg.wasm
+615380d7f8ace21c65cee44624875ac5a3fbc11e5c783d8fd67c697295491b4b  fiber-lsp-sdk/dist/wasm/fiber_lsp_sdk_wasm_bg.wasm.d.ts

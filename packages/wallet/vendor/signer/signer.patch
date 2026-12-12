@@ -54,8 +54,21 @@ index 2c048a2..f64e9f8 100644
 +        .await
 +        .unwrap();
 +}
+diff --git a/crates/fiber-lsp-sdk/src/lib.rs b/crates/fiber-lsp-sdk/src/lib.rs
+index 7373d2c..10431c0 100644
+--- a/crates/fiber-lsp-sdk/src/lib.rs
++++ b/crates/fiber-lsp-sdk/src/lib.rs
+@@ -48,7 +48,7 @@ pub use root_key::{RootKey, RootKeyBackup};
+ pub use session::{
+     HostedSession, HostedSessionState, PendingRequest, ProcessOutcome, SessionError, SubmitParams,
+ };
+-pub use signer::{ChannelSigner, CreatedRootSigner, RootSigner};
++pub use signer::{clear_decoded_state, ChannelSigner, CreatedRootSigner, RootSigner};
+ pub use store::{MemoryStore, MemoryStoreError, SignerStore};
+ #[cfg(feature = "json")]
+ pub use watchtower::evaluate_watchtower_status;
 diff --git a/crates/fiber-lsp-sdk/src/signer.rs b/crates/fiber-lsp-sdk/src/signer.rs
-index 1fa6de3..57e6c27 100644
+index 1fa6de3..00086c1 100644
 --- a/crates/fiber-lsp-sdk/src/signer.rs
 +++ b/crates/fiber-lsp-sdk/src/signer.rs
 @@ -739,6 +739,22 @@ impl<S: SignerStore> ChannelSigner<S> {
@@ -81,3 +94,88 @@ index 1fa6de3..57e6c27 100644
      /// Record a verified preimage before allowing a TLC to settle into its recipient's balance.
      /// This records intent only: it does not prove a commitment is enforceable or release the
      /// preimage to the LSP. The application must separately enforce safe preimage release.
+@@ -1403,7 +1419,17 @@ impl<S: SignerStore> ChannelSigner<S> {
+                         SignerError::CorruptStore("missing signing store version".to_string())
+                     })?;
+                 match version {
+-                    6 => decode(bytes)?,
++                    6 => {
++                        let key = signing_state_store_key(self.channel_key_id);
++                        match decoded_for(&key, bytes) {
++                            Some(state) => state,
++                            None => {
++                                let state: StoredSigningState = decode(bytes)?;
++                                remember_decoded(&key, bytes, &state);
++                                state
++                            }
++                        }
++                    }
+                     other => return Err(SignerError::UnsupportedStoreVersion(other)),
+                 }
+             }
+@@ -1418,14 +1444,16 @@ impl<S: SignerStore> ChannelSigner<S> {
+         state: &StoredSigningState,
+     ) -> Result<bool, SignerError> {
+         let encoded = zeroize::Zeroizing::new(encode(state)?);
+-        self.store
+-            .compare_and_swap(
+-                &signing_state_store_key(self.channel_key_id),
+-                expected.map(Vec::as_slice),
+-                &encoded,
+-            )
++        let key = signing_state_store_key(self.channel_key_id);
++        let swapped = self
++            .store
++            .compare_and_swap(&key, expected.map(Vec::as_slice), &encoded)
+             .await
+-            .map_err(store_error)
++            .map_err(store_error)?;
++        if swapped {
++            remember_decoded(&key, &encoded, state);
++        }
++        Ok(swapped)
+     }
+ 
+     pub(crate) async fn load_binding(&self) -> Result<Option<ChannelBinding>, SignerError> {
+@@ -1625,6 +1653,41 @@ fn decode<T: DeserializeOwned>(value: &[u8]) -> Result<T, SignerError> {
+     bincode::deserialize(value).map_err(|error| SignerError::CorruptStore(error.to_string()))
+ }
+ 
++// Reading the stored signing state turns every stored public key back into a curve point, which costs time
++// in proportion to the history kept. The decoded state is remembered for the exact stored bytes it came from,
++// so a call only decodes what changed. Cleared by `clear_decoded_state` when the wallet locks.
++thread_local! {
++    static DECODED: std::cell::RefCell<Vec<(Vec<u8>, Vec<u8>, StoredSigningState)>> =
++        const { std::cell::RefCell::new(Vec::new()) };
++}
++const DECODED_LIMIT: usize = 8;
++
++fn remember_decoded(key: &[u8], encoded: &[u8], state: &StoredSigningState) {
++    DECODED.with(|cache| {
++        let mut cache = cache.borrow_mut();
++        cache.retain(|(k, _, _)| k.as_slice() != key);
++        if cache.len() >= DECODED_LIMIT {
++            cache.remove(0);
++        }
++        cache.push((key.to_vec(), encoded.to_vec(), state.clone()));
++    });
++}
++
++fn decoded_for(key: &[u8], encoded: &[u8]) -> Option<StoredSigningState> {
++    DECODED.with(|cache| {
++        cache
++            .borrow()
++            .iter()
++            .find(|(k, e, _)| k.as_slice() == key && e.as_slice() == encoded)
++            .map(|(_, _, state)| state.clone())
++    })
++}
++
++/// Forgets every decoded state held in memory. Call it when the wallet locks or a session ends.
++pub fn clear_decoded_state() {
++    DECODED.with(|cache| cache.borrow_mut().clear());
++}
++
+ fn validate_versions(format: u16, derivation: u16) -> Result<(), SignerError> {
+     if format != STORE_FORMAT_VERSION {
+         return Err(SignerError::UnsupportedStoreVersion(format));

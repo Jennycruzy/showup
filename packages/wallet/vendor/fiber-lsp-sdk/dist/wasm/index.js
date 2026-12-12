@@ -1,4 +1,4 @@
-import init, { create_identity, execute, parse_invoice, payment_hash, transaction_hash, pack_script, close_template, verify_invoice_response, validate_public_key, } from './fiber_lsp_sdk_wasm.js';
+import init, { create_identity, execute, parse_invoice, payment_hash, transaction_hash, pack_script, close_template, verify_invoice_response, validate_public_key, clear_cache, } from './fiber_lsp_sdk_wasm.js';
 import { FiberLspError } from '../errors.js';
 import { json, fromHex } from '../utils.js';
 const url = new URL('./fiber_lsp_sdk_wasm_bg.wasm', import.meta.url);
@@ -65,4 +65,7 @@ export function verifyInvoiceResponse(address, body) {
 export function validatePublicKey(value) {
     wrap(() => validate_public_key(value));
 }
-//# sourceMappingURL=index.js.map
+//# sourceMappingURL=index.js.map/** Makes the signer forget the wallet state it keeps decoded in memory. Called when a wallet locks or closes. */
+export function clearSignerCache() {
+    clear_cache();
+}

@@ -11,3 +11,16 @@
                  signer
                      .authorize_invoice(terms, decode(c["preimage"].clone())?)
                      .await
+@@ -571,6 +573,12 @@
+     Ok(())
+ }
+ 
++/// Forgets the decoded wallet state the signer keeps in memory between calls. Call when the wallet locks.
++#[wasm_bindgen]
++pub fn clear_cache() {
++    fiber_lsp_sdk::clear_decoded_state();
++}
++
+ #[wasm_bindgen]
+ pub fn validate_public_key(value: &str) -> Result<(), JsValue> {
+     let bytes = hex::decode(value).map_err(err)?;
