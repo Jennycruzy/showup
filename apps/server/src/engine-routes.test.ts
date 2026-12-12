@@ -143,6 +143,33 @@ describe("a guest's journey", () => {
     expect(calls).toBe(1);
   });
 
+  it("answers a watching wallet the moment the deposit changes", async () => {
+    const s = await setup();
+    const r = (await post(s, "/api/events/e1/rsvp", { guestRef: "g1" })).json();
+    const app = Fastify();
+    registerEngineRoutes(app, s.engine, sign.publicKey, () => s.clock.now, { watchMs: 2000 });
+    const first = (await app.inject({ url: `/api/rsvps/${r.id}/watch` })).json();
+    expect(first.digest).toBeTruthy();
+    const waiting = app.inject({ url: `/api/rsvps/${r.id}/watch?known=${encodeURIComponent(first.digest)}` });
+    setTimeout(() => s.engine.store.move(r.id, "expired_unlocked", "test", "changed", s.clock.now), 150);
+    const t0 = Date.now();
+    const next = (await waiting).json();
+    expect(next.state).toBe("expired_unlocked");
+    expect(Date.now() - t0).toBeLessThan(1000);
+  });
+
+  it("gives up waiting after the time is up and returns what it has", async () => {
+    const s = await setup();
+    const r = (await post(s, "/api/events/e1/rsvp", { guestRef: "g1" })).json();
+    const app = Fastify();
+    registerEngineRoutes(app, s.engine, sign.publicKey, () => s.clock.now, { watchMs: 250 });
+    const first = (await app.inject({ url: `/api/rsvps/${r.id}/watch` })).json();
+    const t0 = Date.now();
+    const again = (await app.inject({ url: `/api/rsvps/${r.id}/watch?known=${encodeURIComponent(first.digest)}` })).json();
+    expect(again.state).toBe("booked");
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(240);
+  });
+
   it("refuses an unknown RSVP and a bad body", async () => {
     const s = await setup();
     expect((await s.app.inject({ url: "/api/rsvps/nope" })).statusCode).toBe(400);

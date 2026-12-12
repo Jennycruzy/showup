@@ -21,6 +21,8 @@ export interface EngineRouteOptions {
   makeOursInvoice?: (hostId: string, hash: string, amountCkb: number, finalDeltaMs: number) => Promise<string>;
   /** How long a prepare call waits for a host wallet we run before it answers "still preparing". */
   prepareWaitMs?: number;
+  /** How long a watch call waits for a change. */
+  watchMs?: number;
 }
 
 export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signPublicKey: string, now: () => number = Date.now, options: EngineRouteOptions = {}): void {
@@ -148,6 +150,24 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
   app.get("/api/rsvps/:rsvp", async (req, reply) => {
     const r = engine.store.rsvp((req.params as { rsvp: string }).rsvp);
     return r ? view(r) : fail(reply, new EngineError("BAD_REQUEST"));
+  });
+
+  /**
+   * A wallet that is open asks once and is answered the moment something changes (a decision, a notice, the final state),
+   * or after about 25 seconds with nothing new. This is how a released deposit reaches the guest's wallet without waiting for a poll.
+   */
+  app.get("/api/rsvps/:rsvp/watch", async (req, reply) => {
+    const { rsvp } = req.params as { rsvp: string };
+    const known = (req.query as { known?: string }).known;
+    const digest = (r: RsvpRow) => `${r.state}|${r.pending_to ?? ""}|${engine.store.notices(r.id).length}|${r.decided_at ?? ""}`;
+    const first = engine.store.rsvp(rsvp);
+    if (!first) return fail(reply, new EngineError("BAD_REQUEST"));
+    const end = Date.now() + (options.watchMs ?? 25_000);
+    for (;;) {
+      const r = engine.store.rsvp(rsvp)!;
+      if (known === undefined || digest(r) !== known || Date.now() >= end) return { ...view(r), digest: digest(r) };
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
   });
 
   /** The guest's wallet asks what to lock; a host we do not run is asked, through its tasks, to make the invoice. */
