@@ -44,6 +44,8 @@ export interface EngineConfig {
   newId?: () => string;
   /** After a decision waits for the host's wallet, ask again this often for this long, so a wallet that signs in a second is noticed in a second. Zero turns it off. */
   followUp?: { stepMs: number; maxMs: number };
+  /** How long a call that records a decision waits for the nodes before it answers anyway. */
+  answerWithinMs?: number;
   /** Called once for every deposit that reaches a decided state, for the evidence file. */
   onFinal?: (rsvp: RsvpRow, log: { at: number; actor: string; from_state: string; to_state: string; reason: string; node?: unknown }[], pendingSince: number | null) => void;
 }
@@ -233,8 +235,14 @@ export class Engine {
       const notice = signNotice({ rsvp: r.id, hash: r.hash, kind, outcome: d.to, at: now }, this.cfg.signKey);
       if (!this.store.notices(r.id).some((n) => (n.body as Notice).outcome === d.to)) this.store.addNotice(r.id, kind, notice, now);
     }
-    const result = await this.carryOut(r.id, actor, d.reason);
-    if (result === "waiting_for_host") this.followUp(r.id, actor, d.reason);
+    // The decision is recorded and the notice is signed, so the caller gets its answer now. Reaching the nodes can be slow
+    // (a wallet that was put to sleep has to wake first): it carries on in the background, and the keeper finishes it if it must.
+    const work = this.carryOut(r.id, actor, d.reason).catch(() => "waiting_for_host" as const);
+    const quick = await Promise.race([work, new Promise<"slow">((resolve) => setTimeout(() => resolve("slow"), this.cfg.answerWithinMs ?? 3000).unref())]);
+    if (quick !== "done") {
+      this.followUp(r.id, actor, d.reason);
+      if (quick === "slow") void work;
+    }
     return d;
   }
 

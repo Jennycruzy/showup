@@ -424,3 +424,35 @@ describe("quick follow-up after a decision that waits for the host's wallet", ()
     expect(engine.store.rsvp(r.id)?.state).toBe("released_cancel");
   });
 });
+
+describe("a slow network", () => {
+  it("does not hold up the answer to a decision", async () => {
+    const clock = { now: T0 };
+    const net = new FakeNetwork(() => clock.now);
+    net.oursHosts.add("h1");
+    const slow = net.invoiceState.bind(net);
+    net.invoiceState = async (hash) => {
+      await new Promise((r) => setTimeout(r, 400));
+      return slow(hash);
+    };
+    let n = 0;
+    const engine = new Engine(new Store(openDb(":memory:")), net, { sealKey, signKey: engineKey.secretKey, now: () => clock.now, newId: () => `s${++n}`, followUp: { stepMs: 20, maxMs: 3000 }, answerWithinMs: 50 });
+    engine.createHost({ id: "h1", name: "T", doorPub: doorKey.publicKey, ours: true });
+    engine.createEvent({ id: "e1", host: "h1", title: "M", place: "", start: START, deposit: 300, spots: 3, grace_min: 30, free_cancel_h: 24, lock_window_h: 24, label: "OURS" });
+    clock.now = START - 20 * HOUR;
+    const r = engine.book("e1", "g1", "OURS");
+    const prep = engine.prepareLock(r.id);
+    net.make(prep.hash);
+    engine.attachInvoice(r.id, "inv", prep.finalExpiryDeltaMs);
+    net.guestPays(prep.hash);
+    await engine.observeLock(r.id);
+    clock.now = START - 24 * HOUR - 1;
+    const t0 = Date.now();
+    await engine.guestCancel(r.id);
+    expect(Date.now() - t0).toBeLessThan(300);
+    expect(engine.store.rsvp(r.id)?.pending_to).toBe("released_cancel");
+    expect(engine.store.notices(r.id)).toHaveLength(1);
+    await new Promise((res) => setTimeout(res, 2500));
+    expect(engine.store.rsvp(r.id)?.state).toBe("released_cancel");
+  });
+});
