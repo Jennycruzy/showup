@@ -42,6 +42,8 @@ export interface EngineConfig {
   signKey: string;
   now?: () => number;
   newId?: () => string;
+  /** Called once for every deposit that reaches a decided state, for the evidence file. */
+  onFinal?: (rsvp: RsvpRow, log: { at: number; actor: string; from_state: string; to_state: string; reason: string }[], pendingSince: number | null) => void;
 }
 
 export type Label = "OURS" | "JUDGE" | "PUBLIC";
@@ -248,7 +250,7 @@ export class Engine {
         await this.ports.cancelForHost(ev.host, r.hash).catch(() => false);
         if ((await safeCancel(this.ports, r.hash)) !== "cancelled") return "waiting_for_host";
       }
-      this.store.move(r.id, to, actor, why, this.now(), { cancelled: true });
+      this.finalize(r, to, actor, why, { cancelled: true });
       this.store.finishTask(r.id, "cancel", this.now());
       this.store.resolveAlerts(`${r.id}:waiting`);
       return "done";
@@ -256,7 +258,7 @@ export class Engine {
     // claim: the host's wallet settles with the secret
     const st = await this.ports.invoiceState(r.hash);
     if (st.status === "Paid") {
-      this.store.move(r.id, to, actor, why, this.now(), { paid: true });
+      this.finalize(r, to, actor, why, { paid: true });
       this.store.finishTask(r.id, "settle", this.now());
       return "done";
     }
@@ -264,11 +266,16 @@ export class Engine {
     const secret = openSecret(r.secret_enc, r.hash, this.cfg.sealKey);
     const handled = await this.ports.settleForHost(ev.host, r.hash, secret).catch(() => false);
     if (handled && (await this.ports.invoiceState(r.hash)).status === "Paid") {
-      this.store.move(r.id, to, actor, why, this.now(), { paid: true });
+      this.finalize(r, to, actor, why, { paid: true });
       this.store.finishTask(r.id, "settle", this.now());
       return "done";
     }
     return "waiting_for_host";
+  }
+
+  private finalize(r: RsvpRow, to: RsvpState, actor: string, why: string, resp: unknown): void {
+    const moved = this.store.move(r.id, to, actor, why, this.now(), resp);
+    if (moved.changed) this.cfg.onFinal?.(this.store.rsvp(r.id)!, this.store.log(r.id), r.pending_since);
   }
 
   /** The secret, for the host's own wallet, only for a deposit the rule has decided to pay out. */
