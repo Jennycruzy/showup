@@ -113,6 +113,9 @@ importers:
       '@ckb-ccc/core':
         specifier: ^1.14.0
         version: 1.24.0(typescript@5.9.3)(zod@3.25.76)
+      '@noble/hashes':
+        specifier: ^2.5.0
+        version: 2.5.0
       fiber-lsp-sdk:
         specifier: workspace:*
         version: link:vendor/fiber-lsp-sdk

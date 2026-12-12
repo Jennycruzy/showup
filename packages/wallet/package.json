@@ -6,6 +6,7 @@
   "main": "src/index.ts",
   "dependencies": {
     "@ckb-ccc/core": "^1.14.0",
+    "@noble/hashes": "^2.5.0",
     "fiber-lsp-sdk": "workspace:*",
     "js-yaml": "^5.4.1"
   },
