@@ -12,7 +12,8 @@
     "playwright": "^1.66.0",
     "ws": "^8.23.2",
     "@showup/record": "workspace:*",
-    "@showup/fiber": "workspace:*"
+    "@showup/fiber": "workspace:*",
+    "@showup/engine": "workspace:*"
   },
   "scripts": {
     "hold": "tsx src/hold.ts",
@@ -36,6 +37,7 @@
     "cycle100": "tsx src/cycle100.ts",
     "door": "tsx src/door.ts",
     "restartcheck": "tsx src/restart.ts",
-    "sweepkeys": "tsx src/sweepkeys.ts"
+    "sweepkeys": "tsx src/sweepkeys.ts",
+    "hostopen": "tsx src/hostopen.ts"
   }
 }
