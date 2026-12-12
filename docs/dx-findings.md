@@ -76,14 +76,26 @@ commitments. The profile of a ten deposit run: about 40% of all time inside the 
 (`dist/utils.js:10`). One lock and one release together make about 52 signer calls (14 signing rounds and 10 record
 reads per step, counted in `devkit/src/calls.ts`).
 
-**What we changed.** The list of records is asked for once per state instead of on every step, a step that only
-reads the signer no longer saves the wallet, and finished signing requests older than the last 50 are dropped
-(they were about 22 KB per deposit). That is a gain of roughly a third, not a cure. The signer's own history (retired
-transfers and payments, about 13 KB per deposit) is kept on purpose: it is what stops an old transfer from being
-replayed, so we do not trim it.
+**What we changed, in order of effect.**
 
-**What we do about the rest.** Guests lock once or twice, so they never notice. A host's wallet is replaced
-before it carries many deposits (a new wallet per event). The cause and the numbers go into the upstream report.
+1. The signer now keeps the decoded state in memory between calls. It is remembered for the exact stored bytes it
+   came from and forgotten when the wallet locks or closes, so a call decodes only what changed. This removed the
+   curve arithmetic that was 40% of all time. The change is `packages/wallet/vendor/signer/signer.patch`; all 85
+   of the signer's own tests still pass with it. The signer's replay history (retired transfers and payments, about
+   13 KB per deposit) is kept on purpose, because it is what stops an old transfer being replayed.
+2. Saving a wallet's record compared the whole old record with the whole new one. The record has a counter that goes up
+   on every save, and saves happen one at a time, so the counters are compared instead (`dist/storage.js`).
+3. The list of records is asked for once per signer state, a step that only reads the signer no longer saves the wallet,
+   and finished signing requests older than the last 50 are dropped (about 22 KB per deposit).
+
+**Result (local network, one wallet pair, no saving by the test itself).** Lock time at deposit 1: 0.63 s. At deposit 20:
+0.98 s. At deposit 50: 2.0 s. Before the changes: 3.1 s at deposit 1 and 29 s at deposit 21. What is left grows with the
+wallet's own saved state (3.7 MB at deposit 50), so one wallet is still not flat.
+
+**What we do about the rest.** A host's deposits go to a small set of receiving wallets, a new one every 25 deposits
+(`packages/wallet/src/spread.ts`). They are one host to everyone else, and the no-show split is paid from all of them.
+At 25 deposits a wallet is at most about 1.7 times its first-deposit time, and no channel comes near its 125-lock limit.
+Guests lock once or twice, so they never notice. The cause and the numbers go into the upstream report.
 
 ## 7. Smaller things
 
