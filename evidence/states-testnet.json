@@ -1,0 +1,185 @@
+[
+  {
+    "at": "2026-12-12T19:02:32.509Z",
+    "event": "event made",
+    "eventId": "ev-ours-mxks7zak",
+    "label": "OURS",
+    "startsInMin": 14
+  },
+  {
+    "at": "2026-12-12T19:02:32.538Z",
+    "event": "booked",
+    "guest": "checkin",
+    "state": "booked"
+  },
+  {
+    "at": "2026-12-12T19:02:32.547Z",
+    "event": "booked",
+    "guest": "cancel",
+    "state": "booked"
+  },
+  {
+    "at": "2026-12-12T19:02:32.553Z",
+    "event": "booked",
+    "guest": "arrived",
+    "state": "booked"
+  },
+  {
+    "at": "2026-12-12T19:02:32.558Z",
+    "event": "booked",
+    "guest": "waive",
+    "state": "booked"
+  },
+  {
+    "at": "2026-12-12T19:02:32.563Z",
+    "event": "booked",
+    "guest": "noshow",
+    "state": "booked"
+  },
+  {
+    "at": "2026-12-12T19:02:32.568Z",
+    "event": "booked",
+    "guest": "latecancel",
+    "state": "booked"
+  },
+  {
+    "at": "2026-12-12T19:02:32.574Z",
+    "event": "booked",
+    "guest": "nolock",
+    "state": "booked"
+  },
+  {
+    "at": "2026-12-12T19:05:34.273Z",
+    "event": "locked",
+    "guest": "checkin",
+    "ms": 1839
+  },
+  {
+    "at": "2026-12-12T19:05:36.145Z",
+    "event": "locked",
+    "guest": "cancel",
+    "ms": 1750
+  },
+  {
+    "at": "2026-12-12T19:05:37.950Z",
+    "event": "locked",
+    "guest": "arrived",
+    "ms": 1756
+  },
+  {
+    "at": "2026-12-12T19:05:40.163Z",
+    "event": "locked",
+    "guest": "waive",
+    "ms": 2125
+  },
+  {
+    "at": "2026-12-12T19:05:42.332Z",
+    "event": "locked",
+    "guest": "noshow",
+    "ms": 2088
+  },
+  {
+    "at": "2026-12-12T19:05:45.846Z",
+    "event": "locked",
+    "guest": "latecancel",
+    "ms": 3493
+  },
+  {
+    "at": "2026-12-12T19:05:45.846Z",
+    "event": "booked and never locked, left alone",
+    "guest": "nolock"
+  },
+  {
+    "at": "2026-12-12T19:05:50.555Z",
+    "event": "state reached",
+    "guest": "cancel",
+    "state": "released_cancel"
+  },
+  {
+    "at": "2026-12-12T19:05:52.186Z",
+    "event": "money back",
+    "guest": "cancel",
+    "ms_from_decision_to_money_back": 6340,
+    "wallet_step_ms": 1630
+  },
+  {
+    "at": "2026-12-12T19:05:59.999Z",
+    "event": "state reached",
+    "guest": "arrived",
+    "state": "released_shop"
+  },
+  {
+    "at": "2026-12-12T19:06:01.756Z",
+    "event": "money back",
+    "guest": "arrived",
+    "ms_from_decision_to_money_back": 9569,
+    "wallet_step_ms": 1757
+  },
+  {
+    "at": "2026-12-12T19:06:01.822Z",
+    "event": "waive",
+    "result": "locked"
+  },
+  {
+    "at": "2026-12-12T19:06:09.558Z",
+    "event": "state reached",
+    "guest": "waive",
+    "state": "released_shop"
+  },
+  {
+    "at": "2026-12-12T19:06:11.301Z",
+    "event": "money back",
+    "guest": "waive",
+    "ms_from_decision_to_money_back": 1743,
+    "wallet_step_ms": 1742
+  },
+  {
+    "at": "2026-12-12T19:16:37.665Z",
+    "event": "check in answered",
+    "state": "locked",
+    "decision": "released_checkin",
+    "ms": 134
+  },
+  {
+    "at": "2026-12-12T19:16:49.834Z",
+    "event": "state reached",
+    "guest": "checkin",
+    "state": "released_checkin"
+  },
+  {
+    "at": "2026-12-12T19:16:51.422Z",
+    "event": "money back",
+    "guest": "checkin",
+    "ms_from_decision_to_money_back": 13890,
+    "wallet_step_ms": 1587
+  },
+  {
+    "at": "2026-12-12T19:16:52.013Z",
+    "event": "late cancel answered",
+    "decision": "claimed_late_cancel"
+  },
+  {
+    "at": "2026-12-12T19:16:59.859Z",
+    "event": "state reached",
+    "guest": "latecancel",
+    "state": "claimed_late_cancel"
+  },
+  {
+    "at": "2026-12-12T19:18:50.503Z",
+    "event": "state reached",
+    "guest": "noshow",
+    "state": "claimed_noshow"
+  },
+  {
+    "at": "2026-12-12T19:18:50.600Z",
+    "event": "never locked",
+    "guest": "nolock",
+    "state": "expired_unlocked"
+  },
+  {
+    "at": "2026-12-12T19:18:50.609Z",
+    "event": "state reached",
+    "guest": "nolock",
+    "state": "expired_unlocked"
+  }
+]
