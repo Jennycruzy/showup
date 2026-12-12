@@ -1,0 +1,27 @@
+import { z } from "zod";
+
+const schema = z.object({
+  PORT: z.coerce.number().int().default(8080),
+  HOST: z.string().default("127.0.0.1"),
+  PUBLIC_BASE_URL: z.string().url().default("http://127.0.0.1:8080"),
+  CKB_RPC_URL: z.string().url().default("https://testnet.ckbapp.dev/"),
+  LSP_RPC_URL: z.string().url().default("http://127.0.0.1:8227"),
+  /** The operator access token for the LSP node. */
+  LSP_BISCUIT: z.string().min(10),
+  FAUCET_KEY_FILE: z.string().min(1),
+  FNN_TESTNET_CONFIG: z.string().default("/opt/showup/bin/config/testnet/config.yml"),
+  WEB_DIR: z.string().optional(),
+  /** Test coins handed to a new wallet, in CKB. */
+  FAUCET_AMOUNT_CKB: z.coerce.number().int().positive().default(600),
+});
+
+export type ServerConfig = z.infer<typeof schema>;
+
+export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    const names = parsed.error.issues.map((i) => i.path.join(".")).join(", ");
+    throw new Error(`the server settings are missing or wrong: ${names}`);
+  }
+  return parsed.data;
+}

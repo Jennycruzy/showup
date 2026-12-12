@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import type { LspNetwork } from "@showup/wallet/node";
+import { buildApp, type Deps } from "./app.js";
+
+const lock = { code_hash: "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8", hash_type: "type", args: `0x${"ab".repeat(20)}` };
+const proof = { root_signer_pubkey: "02".padEnd(66, "a"), request_id: `0x${"11".repeat(32)}`, signed_at: "0x19b0", signature: "sig-sig-sig-sig" };
+
+function deps(over: Partial<Deps> = {}): Deps {
+  const calls: string[] = [];
+  return {
+    publicBaseUrl: "https://example.test",
+    async network() {
+      return { fiberLsp: { rpcUrl: "https://example.test/lsp/rpc", nodePublicKey: "02aa", network: { minimumShutdownFee: 100_000_000n } }, funding: { remoteFundingAmount: 30_000_000_000n } } as unknown as LspNetwork;
+    },
+    async registerTenant() {
+      calls.push("register");
+      return { tenant: { tenant_id: "t" }, access_token: "tok", expires_at_ms: "0x1" } as never;
+    },
+    async chain(method) {
+      calls.push(`chain:${method}`);
+      return { ok: true };
+    },
+    async sendTestCoins() {
+      calls.push("faucet");
+      return { txHash: "0xfeed", amountCkb: 600 };
+    },
+    async lspStatus() {
+      return { public_node_id: "02aa" };
+    },
+    ...over,
+  };
+}
+
+describe("network", () => {
+  it("tells wallets the network, with big numbers as text", async () => {
+    const res = await buildApp(deps()).inject({ url: "/api/network" });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.label).toBe("CKB testnet");
+    expect(body.fiberLsp.network.minimumShutdownFee).toBe("100000000");
+    expect(body.funding.remoteFundingAmount).toBe("30000000000");
+  });
+
+  it("says plainly when the node is down", async () => {
+    const res = await buildApp(deps({ network: async () => Promise.reject(new Error("boom")) })).inject({ url: "/api/network" });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error).toBe("NODE_DOWN");
+  });
+
+  it("reports health with the network name", async () => {
+    const res = await buildApp(deps()).inject({ url: "/api/health" });
+    expect(res.json()).toEqual({ ok: true, lsp: "ok", network: "CKB testnet" });
+    const down = await buildApp(deps({ lspStatus: async () => Promise.reject(new Error("x")) })).inject({ url: "/api/health" });
+    expect(down.json().ok).toBe(false);
+  });
+});
+
+describe("tenant registration", () => {
+  it("passes a valid proof to the node", async () => {
+    const res = await buildApp(deps()).inject({ method: "POST", url: "/api/tenants/register", payload: proof });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().access_token).toBe("tok");
+  });
+
+  it("refuses a malformed proof", async () => {
+    const res = await buildApp(deps()).inject({ method: "POST", url: "/api/tenants/register", payload: { ...proof, request_id: "nope" } });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("slows down one address that keeps asking", async () => {
+    const app = buildApp(deps());
+    let last = 200;
+    for (let i = 0; i < 31; i++) last = (await app.inject({ method: "POST", url: "/api/tenants/register", payload: proof })).statusCode;
+    expect(last).toBe(429);
+  });
+
+  it("does not leak the node's error text", async () => {
+    const res = await buildApp(deps({ registerTenant: async () => Promise.reject(new Error("secret node detail")) })).inject({ method: "POST", url: "/api/tenants/register", payload: proof });
+    expect(res.statusCode).toBe(502);
+    expect(res.body).not.toContain("secret node detail");
+  });
+});
+
+describe("chain proxy", () => {
+  it("forwards reads", async () => {
+    const res = await buildApp(deps()).inject({ method: "POST", url: "/api/chain", payload: { method: "get_live_cell", params: [] } });
+    expect(res.json()).toEqual({ result: { ok: true } });
+  });
+
+  it("refuses methods that are not on the list", async () => {
+    for (const method of ["set_network_active", "clear_banned_addresses", "remove_transaction", "submit_block"]) {
+      const res = await buildApp(deps()).inject({ method: "POST", url: "/api/chain", payload: { method, params: [] } });
+      expect(res.statusCode).toBe(400);
+    }
+  });
+});
+
+describe("test coins", () => {
+  it("sends once per wallet per day", async () => {
+    const app = buildApp(deps());
+    const first = await app.inject({ method: "POST", url: "/api/faucet", payload: { lock } });
+    expect(first.statusCode).toBe(200);
+    expect(first.json().label).toContain("TEST");
+    const second = await app.inject({ method: "POST", url: "/api/faucet", payload: { lock } });
+    expect(second.statusCode).toBe(429);
+    expect(second.json().error).toBe("ALREADY_FUNDED");
+  });
+
+  it("refuses any wallet that is not a plain single-key wallet", async () => {
+    const res = await buildApp(deps()).inject({ method: "POST", url: "/api/faucet", payload: { lock: { ...lock, code_hash: `0x${"00".repeat(32)}` } } });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("limits how many wallets one connection can fund", async () => {
+    const app = buildApp(deps());
+    const codes: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const args = `0x${i.toString(16).padStart(2, "0").repeat(20)}`;
+      codes.push((await app.inject({ method: "POST", url: "/api/faucet", payload: { lock: { ...lock, args } } })).statusCode);
+    }
+    expect(codes.slice(0, 5)).toEqual([200, 200, 200, 200, 200]);
+    expect(codes[5]).toBe(429);
+  });
+});

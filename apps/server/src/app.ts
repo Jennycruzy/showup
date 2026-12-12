@@ -1,0 +1,128 @@
+import { existsSync } from "node:fs";
+import fastifyStatic from "@fastify/static";
+import Fastify, { type FastifyInstance } from "fastify";
+import type { RegisterLspTenantParams, RegisterLspTenantResult, Script } from "fiber-lsp-sdk";
+import type { LspNetwork } from "@showup/wallet/node";
+import { z } from "zod";
+import { jsonSafe } from "./json.js";
+import { RateLimit } from "./limits.js";
+
+/** Everything the routes need from the outside, so tests can replace it. */
+export interface Deps {
+  webDir?: string;
+  publicBaseUrl: string;
+  network(): Promise<LspNetwork>;
+  registerTenant(params: RegisterLspTenantParams): Promise<RegisterLspTenantResult>;
+  chain(method: string, params: unknown[]): Promise<unknown>;
+  sendTestCoins(lock: Script): Promise<{ txHash: string; amountCkb: number }>;
+  lspStatus(): Promise<{ public_node_id: string }>;
+  now?: () => number;
+}
+
+const DEFAULT_LOCK_CODE = "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8";
+
+/** The chain calls a wallet in the browser may make. Nothing that changes node settings, nothing else. */
+export const CHAIN_METHODS = new Set([
+  "get_transaction",
+  "get_live_cell",
+  "get_blockchain_info",
+  "get_tip_header",
+  "get_tip_block_number",
+  "get_block_by_number",
+  "get_block_hash",
+  "get_header",
+  "get_cells",
+  "get_cells_capacity",
+  "get_transactions",
+  "send_transaction",
+  "estimate_fee_rate",
+  "get_fee_rate_statistics",
+  "get_consensus",
+  "tx_pool_info",
+]);
+
+const proof = z.object({
+  root_signer_pubkey: z.string().regex(/^[0-9a-f]{66}$/),
+  request_id: z.string().regex(/^0x[0-9a-f]{64}$/),
+  signed_at: z.string().regex(/^0x[0-9a-f]{1,16}$/),
+  signature: z.string().min(10).max(400),
+});
+const chainCall = z.object({ method: z.string(), params: z.array(z.unknown()).max(8).default([]) });
+const lockBody = z.object({
+  lock: z.object({
+    code_hash: z.literal(DEFAULT_LOCK_CODE),
+    hash_type: z.literal("type"),
+    args: z.string().regex(/^0x[0-9a-f]{40}$/),
+  }),
+});
+
+export function buildApp(deps: Deps): FastifyInstance {
+  const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: true });
+  const now = deps.now ?? Date.now;
+  const registerLimit = new RateLimit(30, 3600_000, now);
+  const chainLimit = new RateLimit(600, 60_000, now);
+  const faucetIpLimit = new RateLimit(5, 24 * 3600_000, now);
+  const faucetLockLimit = new RateLimit(1, 24 * 3600_000, now);
+
+  const refuse = (reply: { code: (n: number) => { send: (b: unknown) => unknown } }, code: number, name: string, message: string) =>
+    reply.code(code).send({ error: name, message });
+
+  app.get("/api/health", async () => {
+    let lsp = "ok";
+    try {
+      await deps.lspStatus();
+    } catch {
+      lsp = "down";
+    }
+    return { ok: lsp === "ok", lsp, network: "CKB testnet" };
+  });
+
+  app.get("/api/network", async (_req, reply) => {
+    try {
+      const net = await deps.network();
+      return { label: "CKB testnet", fiberLsp: jsonSafe(net.fiberLsp), funding: jsonSafe(net.funding) };
+    } catch {
+      return refuse(reply, 503, "NODE_DOWN", "The network is not answering right now. Try again in a minute.");
+    }
+  });
+
+  app.post("/api/tenants/register", async (req, reply) => {
+    if (!registerLimit.hit(req.ip)) return refuse(reply, 429, "SLOW_DOWN", "Too many tries. Wait a little and try again.");
+    const body = proof.safeParse(req.body);
+    if (!body.success) return refuse(reply, 400, "BAD_PROOF", "That wallet proof is not valid.");
+    try {
+      return await deps.registerTenant(body.data as RegisterLspTenantParams);
+    } catch {
+      return refuse(reply, 502, "NODE_DOWN", "We could not set up your wallet. Nothing left your wallet. Try again.");
+    }
+  });
+
+  app.post("/api/chain", async (req, reply) => {
+    if (!chainLimit.hit(req.ip)) return refuse(reply, 429, "SLOW_DOWN", "Too many requests. Wait a little and try again.");
+    const body = chainCall.safeParse(req.body);
+    if (!body.success || !CHAIN_METHODS.has(body.data.method)) return refuse(reply, 400, "NOT_ALLOWED", "That request is not allowed.");
+    try {
+      return { result: await deps.chain(body.data.method, body.data.params) };
+    } catch (error) {
+      return refuse(reply, 502, "NODE_DOWN", error instanceof Error ? error.message.slice(0, 200) : "The network did not answer.");
+    }
+  });
+
+  app.post("/api/faucet", async (req, reply) => {
+    const body = lockBody.safeParse(req.body);
+    if (!body.success) return refuse(reply, 400, "BAD_ADDRESS", "That wallet address is not valid.");
+    if (!faucetLockLimit.hit(body.data.lock.args)) return refuse(reply, 429, "ALREADY_FUNDED", "This wallet already got test coins today.");
+    if (!faucetIpLimit.hit(req.ip)) return refuse(reply, 429, "SLOW_DOWN", "Too many wallets from this connection today.");
+    try {
+      const sent = await deps.sendTestCoins(body.data.lock as Script);
+      return { ...sent, label: "TEST coins on CKB testnet" };
+    } catch {
+      return refuse(reply, 502, "NODE_DOWN", "We could not send test coins. Try again in a minute.");
+    }
+  });
+
+  if (deps.webDir && existsSync(deps.webDir)) {
+    void app.register(fastifyStatic, { root: deps.webDir, wildcard: false });
+  }
+  return app;
+}
