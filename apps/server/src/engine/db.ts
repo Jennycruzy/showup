@@ -69,7 +69,7 @@ create table if not exists host_tasks (
   id integer primary key autoincrement,
   host text not null references hosts(id),
   rsvp text not null references rsvps(id),
-  kind text not null check (kind in ('cancel','settle')),
+  kind text not null check (kind in ('invoice','cancel','settle')),
   created integer not null,
   done_at integer,
   unique (rsvp, kind)

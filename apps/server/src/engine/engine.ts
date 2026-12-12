@@ -110,6 +110,15 @@ export class Engine {
     return { hash: r.hash, finalExpiryDeltaMs: finalExpiryDelta(times(ev), now), amount: ev.deposit };
   }
 
+  /** The lock numbers, or null when this deposit cannot be locked now. */
+  prepareLockSafe(rsvpId: string): { hash: string; finalExpiryDeltaMs: number; amount: number } | null {
+    try {
+      return this.prepareLock(rsvpId);
+    } catch {
+      return null;
+    }
+  }
+
   attachInvoice(rsvpId: string, invoice: string, finalDeltaMs: number): void {
     this.must(rsvpId);
     this.store.setInvoice(rsvpId, invoice, finalDeltaMs);

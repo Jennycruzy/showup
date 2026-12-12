@@ -80,3 +80,19 @@ describe("arrived marks", () => {
     expect(checkArrivedMark({ ...mark, at: now + 1 }, "e1", "r1", host.publicKey, now)).toBe(false);
   });
 });
+
+import { checkHostAuth, makeHostAuth } from "./door.js";
+
+describe("host sign-in", () => {
+  it("accepts a fresh signature by the door key", () => {
+    expect(checkHostAuth(makeHostAuth("h1", now, host.secretKey), "h1", host.publicKey, now)).toBe(true);
+  });
+  it("refuses another host, another key, an old one, or nothing", () => {
+    const header = makeHostAuth("h1", now, host.secretKey);
+    expect(checkHostAuth(header, "h2", host.publicKey, now)).toBe(false);
+    expect(checkHostAuth(header, "h1", other.publicKey, now)).toBe(false);
+    expect(checkHostAuth(header, "h1", host.publicKey, now + 2 * 60_000)).toBe(false);
+    expect(checkHostAuth(undefined, "h1", host.publicKey, now)).toBe(false);
+    expect(checkHostAuth("1.zz", "h1", host.publicKey, now)).toBe(false);
+  });
+});

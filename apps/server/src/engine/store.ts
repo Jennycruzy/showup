@@ -146,16 +146,16 @@ export class Store {
     return (this.db.prepare("select kind, body_json, at from notices where rsvp = ? order by id").all(rsvp) as unknown as { kind: string; body_json: string; at: number }[]).map((n) => ({ kind: n.kind, body: JSON.parse(n.body_json), at: n.at }));
   }
 
-  addTask(host: string, rsvp: string, kind: "cancel" | "settle", at: number): void {
+  addTask(host: string, rsvp: string, kind: "invoice" | "cancel" | "settle", at: number): void {
     this.db.prepare("insert or ignore into host_tasks (host, rsvp, kind, created) values (?,?,?,?)").run(host, rsvp, kind, at);
   }
 
-  openTasks(host?: string): { id: number; host: string; rsvp: string; kind: "cancel" | "settle"; created: number }[] {
+  openTasks(host?: string): { id: number; host: string; rsvp: string; kind: "invoice" | "cancel" | "settle"; created: number }[] {
     const sql = "select id, host, rsvp, kind, created from host_tasks where done_at is null" + (host ? " and host = ?" : "") + " order by id";
     return (host ? this.db.prepare(sql).all(host) : this.db.prepare(sql).all()) as never;
   }
 
-  finishTask(rsvp: string, kind: "cancel" | "settle", at: number): void {
+  finishTask(rsvp: string, kind: "invoice" | "cancel" | "settle", at: number): void {
     this.db.prepare("update host_tasks set done_at = ? where rsvp = ? and kind = ? and done_at is null").run(at, rsvp, kind);
   }
 

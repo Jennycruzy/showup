@@ -1,0 +1,258 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { EngineError, checkHostAuth, newSigningKey, publicKeyOf, sentence, type Code } from "@showup/engine";
+import type { Engine } from "./engine/engine.js";
+import type { RsvpRow } from "./engine/store.js";
+
+/** The rule, as the guest reads it on every booking page. */
+export const RULE_TEXT = [
+  "Check in at the door, or be marked Arrived by the host, any time up to the end of the grace time: your deposit is released.",
+  "If the host waives the deposit, it is released.",
+  "Cancel before the free-cancel time: released. Cancel after it: the deposit goes to the host.",
+  "No check-in by the end of the grace time: the deposit goes to the host.",
+  "If the host cancels the event, every deposit is released.",
+];
+
+const id = z.string().min(1).max(80);
+const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
+
+export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signPublicKey: string, now: () => number = Date.now): void {
+  const fail = (reply: FastifyReply, error: unknown) => {
+    if (error instanceof EngineError) return reply.code(error.code === "BAD_REQUEST" ? 400 : 409).send({ error: error.code, message: error.message });
+    return reply.code(500).send({ error: "NODE_DOWN", message: sentence("NODE_DOWN") });
+  };
+  const hostGuard = (req: FastifyRequest, reply: FastifyReply, hostId: string): boolean => {
+    const host = engine.store.host(hostId);
+    if (!host || !checkHostAuth(req.headers["x-host-auth"] as string | undefined, hostId, host.door_pub, now())) {
+      void reply.code(401).send({ error: "NOT_YOUR_EVENT", message: sentence("NOT_YOUR_EVENT") });
+      return false;
+    }
+    return true;
+  };
+  const view = (r: RsvpRow) => {
+    const ev = engine.store.event(r.event)!;
+    const waitingOnHost = r.state === "locked" && r.pending_to !== null && r.pending_to !== undefined;
+    return {
+      id: r.id,
+      event: r.event,
+      label: r.label,
+      state: r.state,
+      hash: r.hash,
+      waitlistPos: r.waitlist_pos,
+      decision: r.pending_to,
+      refundWaiting: waitingOnHost && r.pending_to!.startsWith("released"),
+      refundBy: engine.refundBy(r.id),
+      deadline: r.deadline,
+      lockedAt: r.locked_at,
+      decidedAt: r.decided_at,
+      cancelWould: r.state === "locked" ? engine.cancelPreview(r.id) : null,
+      graceEnd: engine.graceEndOf(ev.id),
+      freeCancelEnd: engine.freeCancelEndOf(ev.id),
+      notices: engine.store.notices(r.id).map((n) => n.body),
+      network: "CKB testnet",
+    };
+  };
+
+  app.get("/.well-known/showup-engine.json", async () => ({ v: 1, publicKey: signPublicKey, algorithm: "ed25519", notice: "showup-notice-1" }));
+
+  // ---- hosts and events
+  app.post("/api/hosts", async (req, reply) => {
+    const body = z.object({ id: id.optional(), name: z.string().min(1).max(80), doorPub: hex64, currency: z.string().max(8).optional() }).safeParse(req.body);
+    if (!body.success) return fail(reply, new EngineError("BAD_REQUEST"));
+    const hostId = body.data.id ?? `h-${Math.random().toString(36).slice(2, 10)}`;
+    try {
+      engine.createHost({ id: hostId, name: body.data.name, doorPub: body.data.doorPub, currency: body.data.currency });
+    } catch {
+      return fail(reply, new EngineError("BAD_REQUEST"));
+    }
+    return { id: hostId };
+  });
+
+  app.post("/api/hosts/:host/events", async (req, reply) => {
+    const { host } = req.params as { host: string };
+    if (!hostGuard(req, reply, host)) return reply;
+    const body = z
+      .object({ id: id.optional(), title: z.string().min(1).max(120), place: z.string().max(200).default(""), start: z.number().int(), spots: z.number().int().min(1).max(500), deposit: z.number().int().min(1), graceMin: z.number().int().min(0).max(240), freeCancelH: z.number().int().min(0).max(240), lockWindowH: z.number().int().min(1).max(144).default(24) })
+      .safeParse(req.body);
+    if (!body.success) return fail(reply, new EngineError("BAD_REQUEST"));
+    const h = engine.store.host(host)!;
+    try {
+      const ev = engine.createEvent({ id: body.data.id, host, title: body.data.title, place: body.data.place, start: body.data.start, spots: body.data.spots, deposit: body.data.deposit, grace_min: body.data.graceMin, free_cancel_h: body.data.freeCancelH, lock_window_h: body.data.lockWindowH, label: h.ours ? "OURS" : "PUBLIC" });
+      return { id: ev.id, label: ev.label };
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  app.get("/api/events/:event", async (req, reply) => {
+    const { event } = req.params as { event: string };
+    const ev = engine.store.event(event);
+    if (!ev) return fail(reply, new EngineError("BAD_REQUEST"));
+    const host = engine.store.host(ev.host)!;
+    return {
+      id: ev.id,
+      title: ev.title,
+      place: ev.place,
+      start: ev.start,
+      deposit: ev.deposit,
+      currency: host.currency,
+      spots: ev.spots,
+      spotsLeft: Math.max(0, ev.spots - engine.spotsTaken(ev.id)),
+      graceMin: ev.grace_min,
+      freeCancelH: ev.free_cancel_h,
+      lockWindowH: ev.lock_window_h,
+      status: ev.status,
+      label: ev.label,
+      rule: RULE_TEXT,
+      host: { id: host.id, name: host.name, refundsWaiting: engine.waitingOnHost(host.id) },
+      network: "CKB testnet",
+    };
+  });
+
+  app.get("/api/hosts/:host/public", async (req, reply) => {
+    const { host } = req.params as { host: string };
+    const h = engine.store.host(host);
+    if (!h) return fail(reply, new EngineError("BAD_REQUEST"));
+    const w = engine.waitingOnHost(host);
+    return { id: h.id, name: h.name, doorPub: h.door_pub, ours: !!h.ours, refundsWaiting: w, sentence: w.count > 0 ? `Refunds waiting on this host: ${w.count} (oldest ${w.oldestHours} h)` : "Refunds waiting on this host: 0" };
+  });
+
+  app.post("/api/events/:event/cancel", async (req, reply) => {
+    const { event } = req.params as { event: string };
+    const ev = engine.store.event(event);
+    if (!ev || !hostGuard(req, reply, ev.host)) return reply;
+    return { released: await engine.cancelEvent(event).catch((e) => fail(reply, e)) };
+  });
+
+  // ---- guests
+  app.post("/api/events/:event/rsvp", async (req, reply) => {
+    const { event } = req.params as { event: string };
+    const body = z.object({ guestRef: id, label: z.enum(["OURS", "JUDGE", "PUBLIC"]).default("PUBLIC") }).safeParse(req.body);
+    if (!body.success) return fail(reply, new EngineError("BAD_REQUEST"));
+    try {
+      return view(engine.book(event, body.data.guestRef, body.data.label));
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  app.get("/api/rsvps/:rsvp", async (req, reply) => {
+    const r = engine.store.rsvp((req.params as { rsvp: string }).rsvp);
+    return r ? view(r) : fail(reply, new EngineError("BAD_REQUEST"));
+  });
+
+  /** The guest's wallet asks what to lock; a host we do not run is asked, through its tasks, to make the invoice. */
+  app.post("/api/rsvps/:rsvp/prepare", async (req, reply) => {
+    const r = engine.store.rsvp((req.params as { rsvp: string }).rsvp);
+    if (!r) return fail(reply, new EngineError("BAD_REQUEST"));
+    try {
+      const prep = engine.prepareLock(r.id);
+      const ev = engine.store.event(r.event)!;
+      const host = engine.store.host(ev.host)!;
+      if (!r.invoice && !host.ours) engine.store.addTask(host.id, r.id, "invoice", now());
+      return { ...prep, invoice: r.invoice, hostMakesInvoice: !host.ours, network: "CKB testnet" };
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  app.post("/api/rsvps/:rsvp/paid", async (req, reply) => {
+    const r = engine.store.rsvp((req.params as { rsvp: string }).rsvp);
+    if (!r) return fail(reply, new EngineError("BAD_REQUEST"));
+    try {
+      await engine.observeLock(r.id);
+      return view(engine.store.rsvp(r.id)!);
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  app.post("/api/rsvps/:rsvp/checkin", async (req, reply) => {
+    const body = z.object({ pass: z.object({ event: id, t: z.number().int(), sig: z.string().regex(/^[0-9a-f]{128}$/) }) }).safeParse(req.body);
+    if (!body.success) return fail(reply, new EngineError("BAD_REQUEST"));
+    const rsvp = (req.params as { rsvp: string }).rsvp;
+    try {
+      await engine.checkIn(rsvp, body.data.pass);
+      return view(engine.store.rsvp(rsvp)!);
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  app.post("/api/rsvps/:rsvp/cancel", async (req, reply) => {
+    const rsvp = (req.params as { rsvp: string }).rsvp;
+    try {
+      await engine.guestCancel(rsvp);
+      return view(engine.store.rsvp(rsvp)!);
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  // ---- host decisions
+  const hostOf = (rsvpId: string) => {
+    const r = engine.store.rsvp(rsvpId);
+    return r ? engine.store.event(r.event)?.host : undefined;
+  };
+
+  app.post("/api/rsvps/:rsvp/arrived", async (req, reply) => {
+    const rsvp = (req.params as { rsvp: string }).rsvp;
+    const host = hostOf(rsvp);
+    if (!host || !hostGuard(req, reply, host)) return reply;
+    const body = z.object({ mark: z.object({ event: id, rsvp: id, at: z.number().int(), sig: z.string().regex(/^[0-9a-f]{128}$/) }) }).safeParse(req.body);
+    if (!body.success) return fail(reply, new EngineError("BAD_REQUEST"));
+    try {
+      await engine.arrived(rsvp, body.data.mark);
+      return view(engine.store.rsvp(rsvp)!);
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  app.post("/api/rsvps/:rsvp/waive", async (req, reply) => {
+    const rsvp = (req.params as { rsvp: string }).rsvp;
+    const host = hostOf(rsvp);
+    if (!host || !hostGuard(req, reply, host)) return reply;
+    try {
+      await engine.waive(rsvp);
+      return view(engine.store.rsvp(rsvp)!);
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  // ---- the host's wallet: what it has to do next
+  app.get("/api/hosts/:host/tasks", async (req, reply) => {
+    const { host } = req.params as { host: string };
+    if (!hostGuard(req, reply, host)) return reply;
+    const tasks = engine.store.openTasks(host).map((t) => {
+      const r = engine.store.rsvp(t.rsvp)!;
+      const ev = engine.store.event(r.event)!;
+      const base = { rsvp: t.rsvp, kind: t.kind, hash: r.hash, since: t.created };
+      if (t.kind === "invoice") return { ...base, amount: ev.deposit, finalExpiryDeltaMs: engine.prepareLockSafe(r.id)?.finalExpiryDeltaMs ?? null };
+      if (t.kind === "settle") return { ...base, secret: engine.secretForSettling(t.rsvp) };
+      return base;
+    });
+    return { tasks, count: tasks.length };
+  });
+
+  app.post("/api/hosts/:host/tasks/done", async (req, reply) => {
+    const { host } = req.params as { host: string };
+    if (!hostGuard(req, reply, host)) return reply;
+    const body = z.object({ rsvp: id, kind: z.enum(["invoice", "cancel", "settle"]), invoice: z.string().max(4000).optional() }).safeParse(req.body);
+    if (!body.success) return fail(reply, new EngineError("BAD_REQUEST"));
+    const r = engine.store.rsvp(body.data.rsvp);
+    if (!r || hostOf(r.id) !== host) return fail(reply, new EngineError("NOT_YOUR_EVENT"));
+    if (body.data.kind === "invoice") {
+      if (!body.data.invoice) return fail(reply, new EngineError("BAD_REQUEST"));
+      const prep = engine.prepareLockSafe(r.id);
+      engine.attachInvoice(r.id, body.data.invoice, prep?.finalExpiryDeltaMs ?? 0);
+    }
+    engine.store.finishTask(r.id, body.data.kind, now());
+    await engine.carryOut(r.id, "host").catch(() => undefined);
+    return view(engine.store.rsvp(r.id)!);
+  });
+}
+
+export { newSigningKey, publicKeyOf };
+export type { Code };

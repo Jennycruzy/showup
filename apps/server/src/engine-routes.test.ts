@@ -1,0 +1,198 @@
+import Fastify from "fastify";
+import { describe, expect, it } from "vitest";
+import { HOUR, MINUTE, makeArrivedMark, makeDoorPass, makeHostAuth, newSigningKey, verifyNotice, type Notice } from "@showup/engine";
+import { openDb } from "./engine/db.js";
+import { Engine } from "./engine/engine.js";
+import { FakeNetwork } from "./engine/fake.js";
+import { Store } from "./engine/store.js";
+import { RULE_TEXT, registerEngineRoutes } from "./engine-routes.js";
+
+const T0 = 1_790_000_000_000;
+const START = T0 + 30 * HOUR;
+const door = newSigningKey();
+const sign = newSigningKey();
+const sealKey = `0x${"07".repeat(32)}`;
+
+async function setup() {
+  const clock = { now: START - 20 * HOUR };
+  const net = new FakeNetwork(() => clock.now);
+  const engine = new Engine(new Store(openDb(":memory:")), net, { sealKey, signKey: sign.secretKey, now: () => clock.now });
+  const app = Fastify();
+  registerEngineRoutes(app, engine, sign.publicKey, () => clock.now);
+  const auth = () => ({ "x-host-auth": makeHostAuth("h1", clock.now, door.secretKey) });
+  await app.inject({ method: "POST", url: "/api/hosts", payload: { id: "h1", name: "Tunde", doorPub: door.publicKey } });
+  const made = await app.inject({ method: "POST", url: "/api/hosts/h1/events", headers: auth(), payload: { id: "e1", title: "Meetup", place: "Lagos", start: START, spots: 3, deposit: 300, graceMin: 30, freeCancelH: 24 } });
+  return { clock, net, engine, app, auth, made };
+}
+const post = (s: Awaited<ReturnType<typeof setup>>, url: string, payload: unknown = {}, headers: Record<string, string> = {}) => s.app.inject({ method: "POST", url, payload: payload as object, headers });
+
+describe("hosts and events", () => {
+  it("creates an event only for the host who signs", async () => {
+    const s = await setup();
+    expect(s.made.statusCode).toBe(200);
+    const stranger = await post(s, "/api/hosts/h1/events", { title: "x", start: START, spots: 1, deposit: 1, graceMin: 1, freeCancelH: 1 });
+    expect(stranger.statusCode).toBe(401);
+    const wrong = await post(s, "/api/hosts/h1/events", { title: "x", start: START, spots: 1, deposit: 1, graceMin: 1, freeCancelH: 1 }, { "x-host-auth": makeHostAuth("h1", s.clock.now, newSigningKey().secretKey) });
+    expect(wrong.statusCode).toBe(401);
+  });
+
+  it("shows the event with the rule in plain words and spots left", async () => {
+    const s = await setup();
+    const body = (await s.app.inject({ url: "/api/events/e1" })).json();
+    expect(body).toMatchObject({ title: "Meetup", spots: 3, spotsLeft: 3, deposit: 300, network: "CKB testnet" });
+    expect(body.rule).toEqual(RULE_TEXT);
+  });
+
+  it("refuses a bad event body", async () => {
+    const s = await setup();
+    expect((await post(s, "/api/hosts/h1/events", { title: "", start: 1 }, s.auth())).statusCode).toBe(400);
+  });
+
+  it("publishes the engine's signing key", async () => {
+    const s = await setup();
+    expect((await s.app.inject({ url: "/.well-known/showup-engine.json" })).json()).toMatchObject({ publicKey: sign.publicKey, algorithm: "ed25519" });
+  });
+});
+
+describe("a guest's journey", () => {
+  it("books, prepares, pays, locks and checks in", async () => {
+    const s = await setup();
+    const r = (await post(s, "/api/events/e1/rsvp", { guestRef: "g1", label: "JUDGE" })).json();
+    expect(r).toMatchObject({ state: "booked", label: "JUDGE", network: "CKB testnet" });
+    const prep = (await post(s, `/api/rsvps/${r.id}/prepare`)).json();
+    expect(prep).toMatchObject({ amount: 300, hostMakesInvoice: true });
+    s.net.make(prep.hash);
+    // the host's wallet makes the invoice when it processes its tasks
+    const tasks = (await s.app.inject({ url: "/api/hosts/h1/tasks", headers: s.auth() })).json();
+    expect(tasks.tasks[0]).toMatchObject({ kind: "invoice", hash: prep.hash, amount: 300 });
+    await post(s, "/api/hosts/h1/tasks/done", { rsvp: r.id, kind: "invoice", invoice: "inv-1" }, s.auth());
+    s.net.guestPays(prep.hash);
+    expect((await post(s, `/api/rsvps/${r.id}/paid`)).json().state).toBe("locked");
+    s.clock.now = START + 5 * MINUTE;
+    const pass = makeDoorPass("e1", s.clock.now, door.secretKey);
+    const done = (await post(s, `/api/rsvps/${r.id}/checkin`, { pass })).json();
+    // The decision and the signed notice are there at once; the money is free when the host's wallet (the door page) signs the removal.
+    expect(done).toMatchObject({ state: "locked", decision: "released_checkin", refundWaiting: true });
+    expect(verifyNotice(done.notices[0] as Notice, sign.publicKey)).toBe(true);
+    s.net.hostCancels(prep.hash);
+    const finished = (await post(s, "/api/hosts/h1/tasks/done", { rsvp: r.id, kind: "cancel" }, s.auth())).json();
+    expect(finished.state).toBe("released_checkin");
+  });
+
+  it("says the cancel outcome before the tap and pays the host for a late cancel", async () => {
+    const s = await setup();
+    s.net.oursHosts.add("h1");
+    s.engine.store.db.prepare("update hosts set ours = 1 where id = 'h1'").run();
+    const r = (await post(s, "/api/events/e1/rsvp", { guestRef: "g1" })).json();
+    const prep = (await post(s, `/api/rsvps/${r.id}/prepare`)).json();
+    s.net.make(prep.hash);
+    s.engine.attachInvoice(r.id, "inv", prep.finalExpiryDeltaMs);
+    s.net.guestPays(prep.hash);
+    await post(s, `/api/rsvps/${r.id}/paid`);
+    s.clock.now = START - 2 * HOUR;
+    expect((await s.app.inject({ url: `/api/rsvps/${r.id}` })).json().cancelWould).toBe("claimed");
+    expect((await post(s, `/api/rsvps/${r.id}/cancel`)).json().state).toBe("claimed_late_cancel");
+  });
+
+  it("refuses a door code that is old with the plain sentence", async () => {
+    const s = await setup();
+    s.engine.store.db.prepare("update hosts set ours = 1 where id = 'h1'").run();
+    s.net.oursHosts.add("h1");
+    const r = (await post(s, "/api/events/e1/rsvp", { guestRef: "g1" })).json();
+    const prep = (await post(s, `/api/rsvps/${r.id}/prepare`)).json();
+    s.net.make(prep.hash);
+    s.engine.attachInvoice(r.id, "inv", prep.finalExpiryDeltaMs);
+    s.net.guestPays(prep.hash);
+    await post(s, `/api/rsvps/${r.id}/paid`);
+    s.clock.now = START + MINUTE;
+    const old = makeDoorPass("e1", s.clock.now - 10 * MINUTE, door.secretKey);
+    const res = await post(s, `/api/rsvps/${r.id}/checkin`, { pass: old });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ error: "CODE_OLD", message: "That door code has changed. Scan the one on the screen now." });
+  });
+
+  it("refuses an unknown RSVP and a bad body", async () => {
+    const s = await setup();
+    expect((await s.app.inject({ url: "/api/rsvps/nope" })).statusCode).toBe(400);
+    expect((await post(s, "/api/events/e1/rsvp", {})).statusCode).toBe(400);
+  });
+
+  it("puts the fourth guest of three spots on the waiting list", async () => {
+    const s = await setup();
+    for (const g of ["a", "b", "c"]) await post(s, "/api/events/e1/rsvp", { guestRef: g });
+    const d = (await post(s, "/api/events/e1/rsvp", { guestRef: "d" })).json();
+    expect(d.waitlistPos).toBe(1);
+    expect((await post(s, `/api/rsvps/${d.id}/prepare`)).statusCode).toBe(409);
+  });
+});
+
+describe("the host's side", () => {
+  async function locked(s: Awaited<ReturnType<typeof setup>>) {
+    const r = (await post(s, "/api/events/e1/rsvp", { guestRef: "g1" })).json();
+    const prep = (await post(s, `/api/rsvps/${r.id}/prepare`)).json();
+    s.net.make(prep.hash);
+    s.engine.attachInvoice(r.id, "inv", prep.finalExpiryDeltaMs);
+    s.net.guestPays(prep.hash);
+    await post(s, `/api/rsvps/${r.id}/paid`);
+    return { r, prep };
+  }
+
+  it("marks a guest arrived with a mark signed by the door key", async () => {
+    const s = await setup();
+    const { r } = await locked(s);
+    s.clock.now = START;
+    const mark = makeArrivedMark("e1", r.id, s.clock.now, door.secretKey);
+    const res = (await post(s, `/api/rsvps/${r.id}/arrived`, { mark }, s.auth())).json();
+    expect(res).toMatchObject({ state: "locked", decision: "released_shop" });
+  });
+
+  it("refuses an arrived call from anyone but the host", async () => {
+    const s = await setup();
+    const { r } = await locked(s);
+    const mark = makeArrivedMark("e1", r.id, s.clock.now, door.secretKey);
+    expect((await post(s, `/api/rsvps/${r.id}/arrived`, { mark })).statusCode).toBe(401);
+  });
+
+  it("waives and cancels the event for the host only", async () => {
+    const s = await setup();
+    const { r } = await locked(s);
+    expect((await post(s, `/api/rsvps/${r.id}/waive`)).statusCode).toBe(401);
+    expect((await post(s, "/api/events/e1/cancel")).statusCode).toBe(401);
+    const res = await post(s, "/api/events/e1/cancel", {}, s.auth());
+    expect(res.json().released).toBe(1);
+  });
+
+  it("lists a settle task with the secret only after the rule decided to pay", async () => {
+    const s = await setup();
+    const { r } = await locked(s);
+    s.net.hostOnline = false;
+    s.clock.now = START + HOUR;
+    await s.engine.tick();
+    const tasks = (await s.app.inject({ url: "/api/hosts/h1/tasks", headers: s.auth() })).json().tasks as { kind: string; secret?: string }[];
+    const settle = tasks.find((t) => t.kind === "settle")!;
+    expect(settle.secret).toMatch(/^0x[0-9a-f]{64}$/);
+    s.net.hostOnline = true;
+    s.net.hostSettles(settle ? (await s.app.inject({ url: `/api/rsvps/${r.id}` })).json().hash : "");
+    expect((await post(s, "/api/hosts/h1/tasks/done", { rsvp: r.id, kind: "settle" }, s.auth())).json().state).toBe("claimed_noshow");
+  });
+
+  it("does not hand out tasks to the wrong host", async () => {
+    const s = await setup();
+    expect((await s.app.inject({ url: "/api/hosts/h1/tasks" })).statusCode).toBe(401);
+  });
+
+  it("shows a refund that waits on the host on the guest's page and the host's public page", async () => {
+    const s = await setup();
+    const { r } = await locked(s);
+    s.net.hostOnline = false;
+    s.clock.now = START - 25 * HOUR;
+    s.engine.store.db.prepare("update events set start = ? where id = 'e1'").run(START + 24 * HOUR);
+    const res = (await post(s, `/api/rsvps/${r.id}/cancel`)).json();
+    expect(res).toMatchObject({ state: "locked", decision: "released_cancel", refundWaiting: true });
+    expect(res.refundBy).toBeGreaterThan(s.clock.now);
+    s.clock.now += 3 * HOUR;
+    const page = (await s.app.inject({ url: "/api/hosts/h1/public" })).json();
+    expect(page.refundsWaiting).toEqual({ count: 1, oldestHours: 3 });
+    expect(page.sentence).toBe("Refunds waiting on this host: 1 (oldest 3 h)");
+  });
+});

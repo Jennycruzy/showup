@@ -74,3 +74,21 @@ export function checkArrivedMark(mark: ArrivedMark, event: string, rsvp: string,
     return false;
   }
 }
+
+/** How a host's wallet proves it is the host when it asks for or finishes its tasks: a fresh signature with the door key. */
+export function makeHostAuth(host: string, now: number, secretKey: string): string {
+  const sig = hex(ed25519.sign(new TextEncoder().encode(JSON.stringify(["showup-host-auth-1", host, now])), fromHex(secretKey)));
+  return `${now}.${sig}`;
+}
+
+export function checkHostAuth(header: string | undefined, host: string, doorPublicKey: string, now: number): boolean {
+  const match = /^(\d{10,16})\.([0-9a-f]{128})$/.exec(header ?? "");
+  if (!match) return false;
+  const at = Number(match[1]);
+  if (Math.abs(now - at) > DOOR_MAX_AGE_MS) return false;
+  try {
+    return ed25519.verify(fromHex(match[2]!), new TextEncoder().encode(JSON.stringify(["showup-host-auth-1", host, at])), fromHex(doorPublicKey));
+  } catch {
+    return false;
+  }
+}
