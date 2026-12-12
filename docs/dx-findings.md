@@ -97,7 +97,15 @@ wallet's own saved state (3.7 MB at deposit 50), so one wallet is still not flat
 We measured lock times on the test network at 1, 5, 8, 10, 15, 20 and 25 deposits (`evidence/wallet-growth.json`): 2.9 s at the 8th, 4.2 s at the 10th, about 6 s from the 20th. Eight keeps a lock at or under 4 s, and no channel comes near its 125-lock limit.
 Guests lock once or twice, so they never notice. The cause and the numbers go into the upstream report.
 
-## 7. Smaller things
+## 7. A busy node rejects a good token
+
+**What happens.** The node checks every access token within a fixed 10 milliseconds. When the machine is busy, the check runs out of time and the node answers "rejected" to a token that is fine. The wallet library takes that as a bad credential and stops the wallet ("Refresh the tenant credential") until someone refreshes it. We saw it twice in a row on a loaded two-core machine, during the fifty-deposits check.
+
+**Where.** `crates/fiber-lsp-sdk` calls the node's RPC; the limit is `DEFAULT_BISCUIT_AUTH_MAX_TIME` in `crates/fiber-lib/src/rpc/biscuit.rs:20`, and the node's log says `Biscuit authorization failed ... run_limit: Timeout` (`rpc/middleware.rs:306`). `dist/rpc.js:35-40` turns the answer into an `AUTH` error.
+
+**What we changed.** A rejected call was not carried out, so the library now asks again, a little later each time, up to six times in about six seconds, before it calls the credential bad. The limit itself is the node's; it should be a setting.
+
+## 8. Smaller things
 
 - Channel contracts on the test network come as type ids in the node's config file; the library wants the live cell.
   We resolve them from the chain when the server starts.
