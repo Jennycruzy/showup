@@ -25,6 +25,8 @@
     "payout": "tsx src/payout.ts",
     "tenants": "tsx src/tenants.ts",
     "growth": "tsx src/growth.ts",
-    "outbound": "tsx src/outbound.ts"
+    "outbound": "tsx src/outbound.ts",
+    "engineoff": "tsx src/engineoff.ts",
+    "refunds": "tsx src/refunds.ts"
   }
 }
