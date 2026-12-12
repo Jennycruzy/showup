@@ -50,7 +50,7 @@ describe("store", () => {
     const s = fresh();
     expect(s.move("r1", "locked", "engine", "lock seen", NOW + 1, { ok: true }, { deadline: NOW + 500, locked_at: NOW + 1 })).toEqual({ changed: true, from: "booked" });
     expect(s.rsvp("r1")).toMatchObject({ state: "locked", deadline: NOW + 500, locked_at: NOW + 1 });
-    expect(s.log("r1")).toEqual([{ at: NOW + 1, actor: "engine", from_state: "booked", to_state: "locked", reason: "lock seen" }]);
+    expect(s.log("r1")).toEqual([{ at: NOW + 1, actor: "engine", from_state: "booked", to_state: "locked", reason: "lock seen", node: { ok: true } }]);
   });
 
   it("does the same move twice without a second log row", () => {

@@ -57,6 +57,7 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
       graceEnd: engine.graceEndOf(ev.id),
       freeCancelEnd: engine.freeCancelEndOf(ev.id),
       notices: engine.store.notices(r.id).map((n) => n.body),
+      history: engine.store.log(r.id).map((l) => ({ at: l.at, to: l.to_state, reason: l.reason, ...(l.node ? { steps: l.node } : {}) })),
       network: "CKB testnet",
     };
   };

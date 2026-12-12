@@ -136,8 +136,9 @@ export class Store {
     this.db.prepare("update rsvps set pending_to = ?, pending_since = coalesce(pending_since, ?) where id = ? and state = 'locked'").run(to, at, id);
   }
 
-  log(id: string): { at: number; actor: string; from_state: string; to_state: string; reason: string }[] {
-    return this.db.prepare("select at, actor, from_state, to_state, reason from events_log where rsvp = ? order by id").all(id) as never;
+  log(id: string): { at: number; actor: string; from_state: string; to_state: string; reason: string; node?: unknown }[] {
+    const rows = this.db.prepare("select at, actor, from_state, to_state, reason, node_resp_json from events_log where rsvp = ? order by id").all(id) as unknown as { at: number; actor: string; from_state: string; to_state: string; reason: string; node_resp_json: string | null }[];
+    return rows.map(({ node_resp_json, ...rest }) => ({ ...rest, ...(node_resp_json ? { node: JSON.parse(node_resp_json) } : {}) }));
   }
 
   addNotice(rsvp: string, kind: string, body: unknown, at: number): void {

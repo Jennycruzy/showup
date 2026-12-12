@@ -43,7 +43,7 @@ export interface EngineConfig {
   now?: () => number;
   newId?: () => string;
   /** Called once for every deposit that reaches a decided state, for the evidence file. */
-  onFinal?: (rsvp: RsvpRow, log: { at: number; actor: string; from_state: string; to_state: string; reason: string }[], pendingSince: number | null) => void;
+  onFinal?: (rsvp: RsvpRow, log: { at: number; actor: string; from_state: string; to_state: string; reason: string; node?: unknown }[], pendingSince: number | null) => void;
 }
 
 export type Label = "OURS" | "JUDGE" | "PUBLIC";
@@ -243,14 +243,18 @@ export class Engine {
     const to = r.pending_to;
     const why = reason ?? `decided: ${to}`;
     if (to.startsWith("released") || to === "timed_out") {
+      const t0 = Date.now();
       const rel = await safeCancel(this.ports, r.hash);
+      const t1 = Date.now();
+      let t2 = t1;
       if (rel === "waiting_for_host") {
         this.store.addTask(ev.host, r.id, "cancel", this.now());
         // A wallet we run signs at once; any other host's wallet signs when it next opens.
         await this.ports.cancelForHost(ev.host, r.hash).catch(() => false);
+        t2 = Date.now();
         if ((await safeCancel(this.ports, r.hash)) !== "cancelled") return "waiting_for_host";
       }
-      this.finalize(r, to, actor, why, { cancelled: true });
+      this.finalize(r, to, actor, why, { cancelled: true, ms: { cancelAtLsp: t1 - t0, hostWallet: t2 - t1, confirm: Date.now() - t2 } });
       this.store.finishTask(r.id, "cancel", this.now());
       this.store.resolveAlerts(`${r.id}:waiting`);
       return "done";

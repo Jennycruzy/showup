@@ -14,11 +14,11 @@ export interface EvidenceRow {
   decidedAt: number | null;
   /** Milliseconds from the decision to the final state. */
   settledInMs: number | null;
-  log: { at: number; actor: string; from: string; to: string; reason: string }[];
+  log: { at: number; actor: string; from: string; to: string; reason: string; node?: unknown }[];
 }
 
 /** Appends one line per decided deposit to a file. Only deposits labelled OURS or JUDGE are kept, never a public guest's. */
-export function evidenceRow(r: RsvpRow, log: { at: number; actor: string; from_state: string; to_state: string; reason: string }[], pendingSince: number | null): EvidenceRow {
+export function evidenceRow(r: RsvpRow, log: { at: number; actor: string; from_state: string; to_state: string; reason: string; node?: unknown }[], pendingSince: number | null): EvidenceRow {
   return {
     rsvp: r.id,
     label: r.label,
@@ -29,7 +29,7 @@ export function evidenceRow(r: RsvpRow, log: { at: number; actor: string; from_s
     lockedAt: r.locked_at,
     decidedAt: r.decided_at,
     settledInMs: r.decided_at !== null && pendingSince !== null ? r.decided_at - pendingSince : null,
-    log: log.map((l) => ({ at: l.at, actor: l.actor, from: l.from_state, to: l.to_state, reason: l.reason })),
+    log: log.map((l) => ({ at: l.at, actor: l.actor, from: l.from_state, to: l.to_state, reason: l.reason, ...(l.node ? { node: l.node } : {}) })),
   };
 }
 
