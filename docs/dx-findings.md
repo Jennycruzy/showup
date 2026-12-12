@@ -64,12 +64,26 @@ started, or, for a held invoice, when its own transfer is gone.
 
 ## 6. A wallet slows down as its history grows
 
-**What we saw.** One guest and host pair doing release cycles one after another: a lock took 6.9 s the first time,
-about 25 s the eleventh time and 48 s the thirteenth. The process grew to 265 MB. Every step hands the signer its
-whole saved state, and that state grows with every commitment.
+**What we saw.** One guest and host pair doing release cycles one after another on the local network: a lock took
+about 3 s the first time, 9 s the sixth, 13 s the tenth and 29 s the twenty-first. The saved wallet state grew about
+110 KB per deposit (310 KB after one, 2.5 MB after twenty-one). On the test network the same pattern gave 7 s, 25 s
+and 48 s.
 
-**What we do about it.** Guests lock once or twice, so they never notice. A host's channel is replaced before it
-carries 100 deposits (the same limit we already keep for capacity).
+**Cause (profiled).** Every call to the signer hands it the whole saved state, and the signer decodes all of it each
+time. Decoding a stored public key means decompressing a curve point, so the cost grows with the number of stored
+commitments. The profile of a ten deposit run: about 40% of all time inside the signer's curve arithmetic
+(`__multi3`, `fe_sqrt`, point additions), 6% in `canonical` (`dist/utils.js:30`) and 3% in `bytesToHex`
+(`dist/utils.js:10`). One lock and one release together make about 52 signer calls (14 signing rounds and 10 record
+reads per step, counted in `devkit/src/calls.ts`).
+
+**What we changed.** The list of records is asked for once per state instead of on every step, a step that only
+reads the signer no longer saves the wallet, and finished signing requests older than the last 50 are dropped
+(they were about 22 KB per deposit). That is a gain of roughly a third, not a cure. The signer's own history (retired
+transfers and payments, about 13 KB per deposit) is kept on purpose: it is what stops an old transfer from being
+replayed, so we do not trim it.
+
+**What we do about the rest.** Guests lock once or twice, so they never notice. A host's wallet is replaced
+before it carries many deposits (a new wallet per event). The cause and the numbers go into the upstream report.
 
 ## 7. Smaller things
 
