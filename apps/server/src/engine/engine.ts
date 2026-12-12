@@ -48,7 +48,7 @@ export interface EngineConfig {
 
 export type Label = "OURS" | "JUDGE" | "PUBLIC";
 
-const times = (e: EventRow): EventTimes => ({ start: e.start, graceMin: e.grace_min, freeCancelHours: e.free_cancel_h });
+const times = (e: EventRow): EventTimes => ({ start: e.start, graceMin: e.grace_min, freeCancelHours: e.free_cancel_h, doorOpensBeforeMin: e.door_open_min, lockClosesBeforeMin: e.lock_close_min });
 const HOLDS_NO_SPOT: RsvpState[] = ["expired_unlocked", "released_cancel"];
 export const holdsSpot = (s: RsvpState): boolean => !HOLDS_NO_SPOT.includes(s);
 
@@ -71,8 +71,8 @@ export class Engine {
     this.store.insertHost({ id: input.id, name: input.name, currency: input.currency ?? "CKB", door_pub: input.doorPub, ours: input.ours ? 1 : 0, created: this.now() });
   }
 
-  createEvent(input: Omit<EventRow, "id" | "created" | "status" | "kind" | "end_at"> & { id?: string; endAt?: number | null }): EventRow {
-    const row: EventRow = { id: input.id ?? this.newId(), host: input.host, kind: "EVENT", title: input.title, place: input.place, start: input.start, end_at: input.endAt ?? null, spots: input.spots, deposit: input.deposit, grace_min: input.grace_min, free_cancel_h: input.free_cancel_h, lock_window_h: input.lock_window_h, label: input.label, status: "active", created: this.now() };
+  createEvent(input: Omit<EventRow, "id" | "created" | "status" | "kind" | "end_at" | "lock_close_min" | "door_open_min"> & { id?: string; endAt?: number | null; lock_close_min?: number; door_open_min?: number }): EventRow {
+    const row: EventRow = { id: input.id ?? this.newId(), host: input.host, kind: "EVENT", title: input.title, place: input.place, start: input.start, end_at: input.endAt ?? null, spots: input.spots, deposit: input.deposit, grace_min: input.grace_min, free_cancel_h: input.free_cancel_h, lock_window_h: input.lock_window_h, lock_close_min: input.lock_close_min ?? 240, door_open_min: input.door_open_min ?? 180, label: input.label, status: "active", created: this.now() };
     if (!this.store.host(row.host)) throw new EngineError("BAD_REQUEST");
     this.store.insertEvent(row);
     return row;

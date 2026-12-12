@@ -24,6 +24,8 @@ create table if not exists events (
   grace_min integer not null check (grace_min >= 0),
   free_cancel_h integer not null check (free_cancel_h >= 0),
   lock_window_h integer not null default 24 check (lock_window_h between 1 and 144),
+  lock_close_min integer not null default 240,
+  door_open_min integer not null default 180,
   label text not null default 'PUBLIC' check (label in ('OURS','JUDGE','PUBLIC')),
   status text not null default 'active' check (status in ('active','cancelled')),
   created integer not null

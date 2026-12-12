@@ -3,7 +3,7 @@ import { openDb } from "./db.js";
 import { Store, canMove, type EventRow } from "./store.js";
 
 const NOW = 1_790_000_000_000;
-const eventRow = (over: Partial<EventRow> = {}): EventRow => ({ id: "e1", host: "h1", kind: "EVENT", title: "Meetup", place: "Lagos", start: NOW + 86_400_000, end_at: null, spots: 40, deposit: 300, grace_min: 30, free_cancel_h: 24, lock_window_h: 24, label: "OURS", status: "active", created: NOW, ...over });
+const eventRow = (over: Partial<EventRow> = {}): EventRow => ({ id: "e1", host: "h1", kind: "EVENT", title: "Meetup", place: "Lagos", start: NOW + 86_400_000, end_at: null, spots: 40, deposit: 300, grace_min: 30, free_cancel_h: 24, lock_window_h: 24, lock_close_min: 240, door_open_min: 180, label: "OURS", status: "active", created: NOW, ...over });
 
 function fresh() {
   const store = new Store(openDb(":memory:"));

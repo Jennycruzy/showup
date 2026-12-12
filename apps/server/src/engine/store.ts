@@ -25,6 +25,8 @@ export interface EventRow {
   grace_min: number;
   free_cancel_h: number;
   lock_window_h: number;
+  lock_close_min: number;
+  door_open_min: number;
   label: "OURS" | "JUDGE" | "PUBLIC";
   status: "active" | "cancelled";
   created: number;
@@ -72,8 +74,8 @@ export class Store {
 
   insertEvent(e: EventRow): void {
     this.db
-      .prepare("insert into events (id, host, kind, title, place, start, end_at, spots, deposit, grace_min, free_cancel_h, lock_window_h, label, status, created) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-      .run(e.id, e.host, e.kind, e.title, e.place, e.start, e.end_at, e.spots, e.deposit, e.grace_min, e.free_cancel_h, e.lock_window_h, e.label, e.status, e.created);
+      .prepare("insert into events (id, host, kind, title, place, start, end_at, spots, deposit, grace_min, free_cancel_h, lock_window_h, lock_close_min, door_open_min, label, status, created) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(e.id, e.host, e.kind, e.title, e.place, e.start, e.end_at, e.spots, e.deposit, e.grace_min, e.free_cancel_h, e.lock_window_h, e.lock_close_min, e.door_open_min, e.label, e.status, e.created);
   }
 
   event(id: string): EventRow | undefined {
