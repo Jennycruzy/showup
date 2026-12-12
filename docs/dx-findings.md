@@ -92,9 +92,9 @@ reads per step, counted in `devkit/src/calls.ts`).
 0.98 s. At deposit 50: 2.0 s. Before the changes: 3.1 s at deposit 1 and 29 s at deposit 21. What is left grows with the
 wallet's own saved state (3.7 MB at deposit 50), so one wallet is still not flat.
 
-**What we do about the rest.** A host's deposits go to a small set of receiving wallets, a new one every 25 deposits
-(`packages/wallet/src/spread.ts`). They are one host to everyone else, and the no-show split is paid from all of them.
-At 25 deposits a wallet is at most about 1.7 times its first-deposit time, and no channel comes near its 125-lock limit.
+**What we do about the rest.** A host's deposits go to a small set of receiving wallets, a new one every 8 deposits
+(`packages/wallet/src/spread.ts`, a setting). They are one host to everyone else, and the no-show split is paid from all of them.
+We measured lock times on the test network at 1, 5, 8, 10, 15, 20 and 25 deposits (`evidence/wallet-growth.json`): 2.9 s at the 8th, 4.2 s at the 10th, about 6 s from the 20th. Eight keeps a lock at or under 4 s, and no channel comes near its 125-lock limit.
 Guests lock once or twice, so they never notice. The cause and the numbers go into the upstream report.
 
 ## 7. Smaller things

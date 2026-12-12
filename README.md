@@ -33,9 +33,12 @@ A lock on the test network, one guest wallet and a host wallet, by how many depo
 
 | Deposit number | Lock time |
 |---|---|
-| 1 | 1.8 s |
+| 1 | 2.9 s |
+| 5 | 3.5 s |
+| 8 | 2.9 s |
 | 10 | 4.2 s |
-| 20 | 5.2 s |
+| 15 | 4.6 s |
+| 20 | 6.5 s |
 | 25 | 6.3 s |
 <!-- measured:end -->
 
