@@ -1,0 +1,175 @@
+import type { DatabaseSync } from "node:sqlite";
+import { isFinal, type RsvpState } from "@showup/engine";
+import { transaction } from "./db.js";
+
+export interface HostRow {
+  id: string;
+  name: string;
+  currency: string;
+  door_pub: string;
+  wallet_ref: string | null;
+  ours: number;
+  created: number;
+}
+
+export interface EventRow {
+  id: string;
+  host: string;
+  kind: string;
+  title: string;
+  place: string;
+  start: number;
+  end_at: number | null;
+  spots: number;
+  deposit: number;
+  grace_min: number;
+  free_cancel_h: number;
+  lock_window_h: number;
+  label: "OURS" | "JUDGE" | "PUBLIC";
+  status: "active" | "cancelled";
+  created: number;
+}
+
+export interface RsvpRow {
+  id: string;
+  event: string;
+  label: "OURS" | "JUDGE" | "PUBLIC";
+  guest_ref: string;
+  hash: string;
+  secret_enc: string;
+  invoice: string | null;
+  final_delta_ms: number | null;
+  deadline: number | null;
+  state: RsvpState;
+  waitlist_pos: number | null;
+  pending_to: RsvpState | null;
+  pending_since: number | null;
+  locked_at: number | null;
+  decided_at: number | null;
+  created: number;
+}
+
+const ALLOWED: Record<string, RsvpState[]> = {
+  booked: ["waiting_lock", "locked", "expired_unlocked"],
+  waiting_lock: ["locked", "expired_unlocked"],
+  locked: ["released_checkin", "released_cancel", "released_shop", "claimed_noshow", "claimed_late_cancel", "timed_out"],
+};
+
+export function canMove(from: RsvpState, to: RsvpState): boolean {
+  return !isFinal(from) && (ALLOWED[from] ?? []).includes(to);
+}
+
+export class Store {
+  constructor(readonly db: DatabaseSync) {}
+
+  insertHost(h: Omit<HostRow, "wallet_ref"> & { wallet_ref?: string | null }): void {
+    this.db.prepare("insert into hosts (id, name, currency, door_pub, wallet_ref, ours, created) values (?,?,?,?,?,?,?)").run(h.id, h.name, h.currency, h.door_pub, h.wallet_ref ?? null, h.ours, h.created);
+  }
+
+  host(id: string): HostRow | undefined {
+    return this.db.prepare("select * from hosts where id = ?").get(id) as unknown as HostRow | undefined;
+  }
+
+  insertEvent(e: EventRow): void {
+    this.db
+      .prepare("insert into events (id, host, kind, title, place, start, end_at, spots, deposit, grace_min, free_cancel_h, lock_window_h, label, status, created) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(e.id, e.host, e.kind, e.title, e.place, e.start, e.end_at, e.spots, e.deposit, e.grace_min, e.free_cancel_h, e.lock_window_h, e.label, e.status, e.created);
+  }
+
+  event(id: string): EventRow | undefined {
+    return this.db.prepare("select * from events where id = ?").get(id) as unknown as EventRow | undefined;
+  }
+
+  setEventStatus(id: string, status: "active" | "cancelled"): void {
+    this.db.prepare("update events set status = ? where id = ?").run(status, id);
+  }
+
+  insertRsvp(r: Pick<RsvpRow, "id" | "event" | "label" | "guest_ref" | "hash" | "secret_enc" | "state" | "waitlist_pos" | "created">): void {
+    this.db.prepare("insert into rsvps (id, event, label, guest_ref, hash, secret_enc, state, waitlist_pos, created) values (?,?,?,?,?,?,?,?,?)").run(r.id, r.event, r.label, r.guest_ref, r.hash, r.secret_enc, r.state, r.waitlist_pos, r.created);
+  }
+
+  rsvp(id: string): RsvpRow | undefined {
+    return this.db.prepare("select * from rsvps where id = ?").get(id) as unknown as RsvpRow | undefined;
+  }
+
+  rsvpByHash(hash: string): RsvpRow | undefined {
+    return this.db.prepare("select * from rsvps where hash = ?").get(hash) as unknown as RsvpRow | undefined;
+  }
+
+  rsvpsOf(event: string, states?: RsvpState[]): RsvpRow[] {
+    const all = this.db.prepare("select * from rsvps where event = ? order by created, id").all(event) as unknown as RsvpRow[];
+    return states ? all.filter((r) => states.includes(r.state)) : all;
+  }
+
+  /** Every deposit that is locked and not yet decided, for the keeper. */
+  lockedRsvps(): RsvpRow[] {
+    return this.db.prepare("select * from rsvps where state = 'locked' order by locked_at, id").all() as unknown as RsvpRow[];
+  }
+
+  setInvoice(id: string, invoice: string, finalDeltaMs: number): void {
+    this.db.prepare("update rsvps set invoice = ?, final_delta_ms = ? where id = ?").run(invoice, finalDeltaMs, id);
+  }
+
+  /**
+   * Moves a deposit to a new state and writes the log row in the same transaction.
+   * Repeating a move that already happened changes nothing and says so, so every caller can be run twice safely.
+   */
+  move(id: string, to: RsvpState, actor: string, reason: string, at: number, nodeResp?: unknown, extra: Partial<Pick<RsvpRow, "deadline" | "locked_at">> = {}): { changed: boolean; from: RsvpState } {
+    return transaction(this.db, () => {
+      const row = this.rsvp(id);
+      if (!row) throw new Error(`no such RSVP: ${id}`);
+      if (row.state === to) return { changed: false, from: row.state };
+      if (!canMove(row.state, to)) throw new Error(`a deposit cannot go from ${row.state} to ${to}`);
+      const decided = to.startsWith("released") || to.startsWith("claimed") ? at : row.decided_at;
+      this.db
+        .prepare("update rsvps set state = ?, decided_at = ?, pending_to = null, pending_since = null, deadline = coalesce(?, deadline), locked_at = coalesce(?, locked_at) where id = ?")
+        .run(to, decided, extra.deadline ?? null, extra.locked_at ?? null, id);
+      this.db.prepare("insert into events_log (rsvp, at, actor, from_state, to_state, reason, node_resp_json) values (?,?,?,?,?,?,?)").run(id, at, actor, row.state, to, reason, nodeResp === undefined ? null : JSON.stringify(nodeResp));
+      return { changed: true, from: row.state };
+    });
+  }
+
+  /** The engine has decided, but the nodes have not confirmed yet. */
+  setPending(id: string, to: RsvpState, at: number): void {
+    this.db.prepare("update rsvps set pending_to = ?, pending_since = coalesce(pending_since, ?) where id = ? and state = 'locked'").run(to, at, id);
+  }
+
+  log(id: string): { at: number; actor: string; from_state: string; to_state: string; reason: string }[] {
+    return this.db.prepare("select at, actor, from_state, to_state, reason from events_log where rsvp = ? order by id").all(id) as never;
+  }
+
+  addNotice(rsvp: string, kind: string, body: unknown, at: number): void {
+    this.db.prepare("insert into notices (rsvp, kind, body_json, at) values (?,?,?,?)").run(rsvp, kind, JSON.stringify(body), at);
+  }
+
+  notices(rsvp: string): { kind: string; body: unknown; at: number }[] {
+    return (this.db.prepare("select kind, body_json, at from notices where rsvp = ? order by id").all(rsvp) as unknown as { kind: string; body_json: string; at: number }[]).map((n) => ({ kind: n.kind, body: JSON.parse(n.body_json), at: n.at }));
+  }
+
+  addTask(host: string, rsvp: string, kind: "cancel" | "settle", at: number): void {
+    this.db.prepare("insert or ignore into host_tasks (host, rsvp, kind, created) values (?,?,?,?)").run(host, rsvp, kind, at);
+  }
+
+  openTasks(host?: string): { id: number; host: string; rsvp: string; kind: "cancel" | "settle"; created: number }[] {
+    const sql = "select id, host, rsvp, kind, created from host_tasks where done_at is null" + (host ? " and host = ?" : "") + " order by id";
+    return (host ? this.db.prepare(sql).all(host) : this.db.prepare(sql).all()) as never;
+  }
+
+  finishTask(rsvp: string, kind: "cancel" | "settle", at: number): void {
+    this.db.prepare("update host_tasks set done_at = ? where rsvp = ? and kind = ? and done_at is null").run(at, rsvp, kind);
+  }
+
+  /** Raises an alert once: while one with the same dedupe key is open, another is not added. */
+  alert(kind: string, body: string, at: number, dedupe?: string): boolean {
+    const result = this.db.prepare("insert or ignore into alerts (at, kind, body, dedupe) values (?,?,?,?)").run(at, kind, body, dedupe ?? null);
+    return Number(result.changes) === 1;
+  }
+
+  openAlerts(): { id: number; at: number; kind: string; body: string }[] {
+    return this.db.prepare("select id, at, kind, body from alerts where resolved = 0 order by id").all() as never;
+  }
+
+  resolveAlerts(dedupe: string): void {
+    this.db.prepare("update alerts set resolved = 1 where dedupe = ? and resolved = 0").run(dedupe);
+  }
+}

@@ -1,0 +1,106 @@
+import { DatabaseSync } from "node:sqlite";
+
+const SCHEMA = `
+create table if not exists hosts (
+  id text primary key,
+  name text not null,
+  currency text not null default 'CKB',
+  door_pub text not null,
+  wallet_ref text,
+  api_key_hash text,
+  ours integer not null default 0,
+  created integer not null
+);
+create table if not exists events (
+  id text primary key,
+  host text not null references hosts(id),
+  kind text not null default 'EVENT' check (kind in ('EVENT','APPOINTMENT')),
+  title text not null,
+  place text not null default '',
+  start integer not null,
+  end_at integer,
+  spots integer not null check (spots > 0),
+  deposit integer not null check (deposit > 0),
+  grace_min integer not null check (grace_min >= 0),
+  free_cancel_h integer not null check (free_cancel_h >= 0),
+  lock_window_h integer not null default 24 check (lock_window_h between 1 and 144),
+  label text not null default 'PUBLIC' check (label in ('OURS','JUDGE','PUBLIC')),
+  status text not null default 'active' check (status in ('active','cancelled')),
+  created integer not null
+);
+create table if not exists rsvps (
+  id text primary key,
+  event text not null references events(id),
+  label text not null default 'PUBLIC' check (label in ('OURS','JUDGE','PUBLIC')),
+  guest_ref text not null,
+  hash text not null unique,
+  secret_enc text not null,
+  invoice text,
+  final_delta_ms integer,
+  deadline integer,
+  state text not null default 'booked',
+  waitlist_pos integer,
+  pending_to text,
+  pending_since integer,
+  locked_at integer,
+  decided_at integer,
+  created integer not null
+);
+create index if not exists rsvps_event on rsvps(event, state);
+create table if not exists events_log (
+  id integer primary key autoincrement,
+  rsvp text not null references rsvps(id),
+  at integer not null,
+  actor text not null,
+  from_state text not null,
+  to_state text not null,
+  reason text not null,
+  node_resp_json text
+);
+create table if not exists notices (
+  id integer primary key autoincrement,
+  rsvp text not null references rsvps(id),
+  kind text not null,
+  body_json text not null,
+  at integer not null
+);
+create table if not exists host_tasks (
+  id integer primary key autoincrement,
+  host text not null references hosts(id),
+  rsvp text not null references rsvps(id),
+  kind text not null check (kind in ('cancel','settle')),
+  created integer not null,
+  done_at integer,
+  unique (rsvp, kind)
+);
+create table if not exists alerts (
+  id integer primary key autoincrement,
+  at integer not null,
+  kind text not null,
+  body text not null,
+  resolved integer not null default 0,
+  dedupe text
+);
+create unique index if not exists alerts_open on alerts(dedupe) where resolved = 0 and dedupe is not null;
+`;
+
+/** Opens the engine's database. Writes wait for the disk: the keeper must find every decision after a crash. */
+export function openDb(path: string): DatabaseSync {
+  const db = new DatabaseSync(path);
+  db.exec("pragma journal_mode = wal; pragma synchronous = full; pragma foreign_keys = on; pragma busy_timeout = 5000;");
+  db.exec(SCHEMA);
+  return db;
+}
+
+/** Runs `work` in one transaction that takes the write lock first. */
+export function transaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec("begin immediate");
+  try {
+    const result = work();
+    db.exec("commit");
+    return result;
+  } catch (error) {
+    db.exec("rollback");
+    throw error;
+  }
+}
