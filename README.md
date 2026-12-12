@@ -1,4 +1,4 @@
-SHOWUP: RSVP deposits that are locked, not spent. Show up and your money is back in under a second. Don't, and it is shared between the host and the people who came, even while your phone is off.
+SHOWUP: RSVP deposits that are locked, not spent. Show up and your deposit is released the moment you scan, back in your wallet in about 3 seconds. Don't, and it is shared between the host and the people who came, even while your phone is off.
 
 [Live site](https://showup.38-49-216-59.sslip.io) · [Wallet check](https://showup.38-49-216-59.sslip.io/probe/) · [What we found in the wallet library](docs/dx-findings.md)
 
@@ -17,6 +17,27 @@ Testnet build on Fiber's Hosted LSP. The money is test coins on the CKB test net
 Our server follows the published rule. If it ever breaks it, your phone holds the proof and anyone can check it.
 
 Our server holds the secret that pays a no-show deposit to the host, and gives it out only by the published rule. Our server could break that rule: a bug, a break-in, or someone running it working with a host. If that ever happens, your phone holds a signed release receipt and the proof that the deposit was taken anyway, and one tap puts both on the host's public record for anyone to check. Your phone also keeps the door pass the host's own device signed when you checked in, so a check-in our server ignored is provable too. If our server disappears, a lock nobody resolves goes back to your wallet when it times out, which took up to about 13 days in our test-network measurements.
+
+## Measured
+
+<!-- measured:start -->
+Measured on the CKB test network, three guests in a row, host wallet and guest wallets open:
+
+| Step | Time |
+|---|---|
+| The check-in is answered with the decision and a signed notice | 0.0 s to 0.5 s |
+| The deposit shows "Released" | 2.4 s to 5.5 s (middle: 2.5 s) |
+| The money is back in the guest's wallet | 3.1 s to 6.1 s (middle: 3.3 s) |
+
+A lock on the test network, one guest wallet and a host wallet, by how many deposits the host wallet has already held:
+
+| Deposit number | Lock time |
+|---|---|
+| 1 | 1.8 s |
+| 10 | 4.2 s |
+| 20 | 5.2 s |
+| 25 | 6.3 s |
+<!-- measured:end -->
 
 ## When a refund waits
 

@@ -1,0 +1,26 @@
+[
+  {
+    "guest": "door-1",
+    "answered_ms": 480,
+    "decision": "released_checkin",
+    "released_state_ms": 5516,
+    "guest_wallet_ms": 549,
+    "total_ms": 6065
+  },
+  {
+    "guest": "door-2",
+    "answered_ms": 42,
+    "decision": "released_checkin",
+    "released_state_ms": 2507,
+    "guest_wallet_ms": 576,
+    "total_ms": 3083
+  },
+  {
+    "guest": "door-3",
+    "answered_ms": 67,
+    "decision": "released_checkin",
+    "released_state_ms": 2356,
+    "guest_wallet_ms": 907,
+    "total_ms": 3263
+  }
+]
