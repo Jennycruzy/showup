@@ -152,7 +152,7 @@ const keeper = startKeeper(engine, {
     appendFileSync(alertLog, `${line}\n`);
   },
 });
-const janitor = setInterval(() => void sleepIdleWallets({ rpc: node, threshold: 40, log: (t) => console.log(t) }).catch((e) => console.error("janitor:", String(e))), 30_000);
+const janitor = setInterval(() => void sleepIdleWallets({ rpc: node, threshold: 52, log: (t) => console.log(t) }).catch((e) => console.error("janitor:", String(e))), 30_000);
 let closing: Promise<void> | undefined;
 const shutDown = () => {
   closing ??= (async () => {

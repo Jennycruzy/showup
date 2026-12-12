@@ -338,33 +338,39 @@ export class Engine {
         }
       }
     }
-    for (const r of this.store.lockedRsvps()) {
-      const ev = this.mustEvent(r.event);
-      if (r.pending_to) {
-        const res = await this.carryOut(r.id, "keeper").catch(() => "waiting_for_host" as const);
-        if (res === "waiting_for_host") out.alerts += this.waitingAlerts(this.store.rsvp(r.id)!, now);
-        continue;
-      }
-      const action = keeperAction({ graceHasEnded: graceEnded(r.state, times(ev), now).kind === "claim", deadline: r.deadline ?? Number.MAX_SAFE_INTEGER, now });
-      if (r.deadline !== null) {
-        const status = deadlineStatus(r.deadline, now);
-        if (status !== "ok" && this.store.alert("deadline", `Deposit ${r.id} is within 12 hours of its hard deadline (${new Date(r.deadline).toISOString()}).`, now, `${r.id}:deadline`)) out.alerts++;
-      }
-      if (action === "release") {
-        this.store.setPending(r.id, "timed_out", now);
-        this.store.alert("timed_out", `Deposit ${r.id} passed its hard deadline and is being released.`, now, `${r.id}:timed_out`);
-        await this.carryOut(r.id, "keeper", "passed its hard deadline: released, never paid late");
-        out.released++;
-      } else if (action === "claim") {
-        const d = graceEnded(r.state, times(ev), now);
-        if (d.kind === "claim") {
-          this.store.setPending(r.id, d.to, now);
-          await this.carryOut(r.id, "keeper", d.reason);
-          out.claimed++;
-        }
-      }
+    // Deposits are looked after side by side: one slow wallet must not hold up the others.
+    const locked = this.store.lockedRsvps();
+    for (let i = 0; i < locked.length; i += 8) {
+      await Promise.all(locked.slice(i, i + 8).map((r) => this.keepOne(r, now, out)));
     }
     return out;
+  }
+
+  private async keepOne(r: RsvpRow, now: number, out: { claimed: number; released: number; expired: number; alerts: number }): Promise<void> {
+    const ev = this.mustEvent(r.event);
+    if (r.pending_to) {
+      const res = await this.carryOut(r.id, "keeper").catch(() => "waiting_for_host" as const);
+      if (res === "waiting_for_host") out.alerts += this.waitingAlerts(this.store.rsvp(r.id)!, now);
+      return;
+    }
+    const action = keeperAction({ graceHasEnded: graceEnded(r.state, times(ev), now).kind === "claim", deadline: r.deadline ?? Number.MAX_SAFE_INTEGER, now });
+    if (r.deadline !== null) {
+      const status = deadlineStatus(r.deadline, now);
+      if (status !== "ok" && this.store.alert("deadline", `Deposit ${r.id} is within 12 hours of its hard deadline (${new Date(r.deadline).toISOString()}).`, now, `${r.id}:deadline`)) out.alerts++;
+    }
+    if (action === "release") {
+      this.store.setPending(r.id, "timed_out", now);
+      this.store.alert("timed_out", `Deposit ${r.id} passed its hard deadline and is being released.`, now, `${r.id}:timed_out`);
+      await this.carryOut(r.id, "keeper", "passed its hard deadline: released, never paid late").catch(() => undefined);
+      out.released++;
+    } else if (action === "claim") {
+      const d = graceEnded(r.state, times(ev), now);
+      if (d.kind === "claim") {
+        this.store.setPending(r.id, d.to, now);
+        await this.carryOut(r.id, "keeper", d.reason).catch(() => undefined);
+        out.claimed++;
+      }
+    }
   }
 
   /** Alerts at 1, 6 and 24 hours of a refund waiting for the host's wallet. */

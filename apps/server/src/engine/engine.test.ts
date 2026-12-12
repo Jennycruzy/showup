@@ -456,3 +456,28 @@ describe("a slow network", () => {
     expect(engine.store.rsvp(r.id)?.state).toBe("released_cancel");
   });
 });
+
+describe("one slow wallet among several", () => {
+  it("does not hold up the other deposits in a pass", async () => {
+    const s = setup({ ours: true });
+    const a = await lockOne(s, "a");
+    const b = await lockOne(s, "b");
+    s.clock.now = START + HOUR;
+    s.store.setPending(a.id, "claimed_noshow", s.clock.now);
+    s.store.setPending(b.id, "claimed_noshow", s.clock.now);
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    const real = s.net.invoiceState.bind(s.net);
+    s.net.invoiceState = async (hash) => {
+      if (hash === a.hash) await hold;
+      return real(hash);
+    };
+    const pass = s.engine.tick();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(s.store.rsvp(b.id)?.state).toBe("claimed_noshow");
+    expect(s.store.rsvp(a.id)?.state).toBe("locked");
+    release();
+    await pass;
+    expect(s.store.rsvp(a.id)?.state).toBe("claimed_noshow");
+  });
+});
