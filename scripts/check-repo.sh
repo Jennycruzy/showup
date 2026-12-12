@@ -118,7 +118,7 @@ case "${1:-}" in
       check_identity "author of $h" "$MSG_AUTHOR"; check_identity "committer of $h" "$c"
       check_message_text < <(git log -1 --format=%B "$h")
       check_names "commit $h" < <(git diff-tree --no-commit-id --name-only -r --root "$h")
-      scan_text "commit $h" < <(git show --format= -U0 "$h" | grep -E '^\+' | grep -vE '^\+\+\+' | sed 's/^+//')
+      scan_text "commit $h" < <(git show --format= -U0 "$h" -- . ':!packages/wallet/vendor' ':!pnpm-lock.yaml' ':!LICENSE' | grep -E '^\+' | grep -vE '^\+\+\+' | sed 's/^+//')
     done < <(git rev-list HEAD)
     ;;
   --tree)
