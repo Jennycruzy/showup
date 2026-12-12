@@ -22,6 +22,7 @@
     "recover": "tsx src/recover.ts",
     "browser": "tsx src/browser.ts",
     "cell": "tsx src/cell.ts",
-    "payout": "tsx src/payout.ts"
+    "payout": "tsx src/payout.ts",
+    "tenants": "tsx src/tenants.ts"
   }
 }
