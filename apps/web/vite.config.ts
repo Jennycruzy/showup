@@ -11,6 +11,7 @@ export default defineConfig({
     target: "esnext",
     rollupOptions: {
       input: {
+        index: resolve(import.meta.dirname, "src/index.html"),
         probe: resolve(import.meta.dirname, "src/probe/index.html"),
       },
     },
