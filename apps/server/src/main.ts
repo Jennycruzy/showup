@@ -161,7 +161,7 @@ const app = buildApp({
 registerEngineRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY), Date.now, {
   makeOursInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs),
 });
-registerOursAdmin(app, engine, { adminKey: config.ADMIN_KEY, keys: new OursDoorKeys(`${config.DATA_DIR}/ours-door-keys.json`) });
+registerOursAdmin(app, engine, { adminKey: config.ADMIN_KEY, keys: new OursDoorKeys(`${config.DATA_DIR}/ours-door-keys.json`), warm: (hostId) => void oursHosts.wallet(hostId).catch((e) => console.error(`host wallet for ${hostId} failed:`, String(e))) });
 
 await app.listen({ port: config.PORT, host: config.HOST });
 console.log(`showup server listening on ${config.HOST}:${config.PORT}`);

@@ -37,11 +37,11 @@ await withPeopleList(net, GUESTS.map((g) => `g-${g}`), async (people) => {
   const by = Object.fromEntries(GUESTS.map((g, i) => [g, people[i]!])) as Record<(typeof GUESTS)[number], Person>;
   const hostId = `ours-${Date.now().toString(36)}`;
   await api("/api/admin/ours/hosts", { id: hostId, name: "SHOWUP test host" }, adminHdr);
-  const start = Date.now() + 9 * 60_000;
+  const start = Date.now() + 14 * 60_000;
   const eventId = `ev-${hostId}`;
-  const made = await api(`/api/admin/ours/hosts/${hostId}/events`, { id: eventId, title: "Test event", place: "Lagos", start, spots: 20, deposit: 10, graceMin: 2, freeCancelH: 0, lockCloseMin: 1, doorOpenMin: 9, label: "OURS" }, adminHdr);
+  const made = await api(`/api/admin/ours/hosts/${hostId}/events`, { id: eventId, title: "Test event", place: "Lagos", start, spots: 20, deposit: 10, graceMin: 2, freeCancelH: 0, lockCloseMin: 1, doorOpenMin: 14, label: "OURS" }, adminHdr);
   if (made.error) throw new Error(`the event was refused: ${made.message}`);
-  say("event made", { eventId, label: made.label, startsInMin: 9 });
+  say("event made", { eventId, label: made.label, startsInMin: 14 });
 
   const rsvps: Record<string, { id: string; hash: string }> = {};
   for (const g of GUESTS) {
@@ -51,8 +51,13 @@ await withPeopleList(net, GUESTS.map((g) => `g-${g}`), async (people) => {
   }
   const lock = async (g: (typeof GUESTS)[number]) => {
     const guest = by[g];
-    const prep = await api(`/api/rsvps/${rsvps[g]!.id}/prepare`, {});
-    if (prep.error) throw new Error(`${g}: ${prep.message}`);
+    let prep = await api(`/api/rsvps/${rsvps[g]!.id}/prepare`, {});
+    // A host wallet we run is made the first time it is needed, which takes a few minutes: the answer is "still preparing".
+    for (let i = 0; i < 200 && !prep.error && !prep.invoice; i++) {
+      await sleep(3000);
+      prep = await api(`/api/rsvps/${rsvps[g]!.id}/prepare`, {});
+    }
+    if (prep.error || !prep.invoice) throw new Error(`${g}: ${prep.message ?? "no invoice"}`);
     const t = Date.now();
     await guest.client.payInvoice({ channelId: guest.channelId, invoice: prep.invoice, maxFee: CKB });
     await until(`${g} locked`, async () => (await api(`/api/rsvps/${rsvps[g]!.id}/paid`, {})).state === "locked", 180_000);

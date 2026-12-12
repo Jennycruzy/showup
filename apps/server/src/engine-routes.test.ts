@@ -125,6 +125,24 @@ describe("a guest's journey", () => {
     expect(s.engine.store.rsvp(r.id)?.invoice).toBe(prep.invoice);
   });
 
+  it("answers 'still preparing' while a host wallet we run is being made, and gives the invoice when it is ready", async () => {
+    const s = await setup();
+    s.engine.store.db.prepare("update hosts set ours = 1 where id = 'h1'").run();
+    const app = Fastify();
+    let release!: (v: string) => void;
+    const slow = new Promise<string>((resolve) => (release = resolve));
+    let calls = 0;
+    registerEngineRoutes(app, s.engine, sign.publicKey, () => s.clock.now, { prepareWaitMs: 20, makeOursInvoice: async () => (calls++, slow) });
+    const r = (await app.inject({ method: "POST", url: "/api/events/e1/rsvp", payload: { guestRef: "g1" } })).json();
+    const first = (await app.inject({ method: "POST", url: `/api/rsvps/${r.id}/prepare`, payload: {} })).json();
+    expect(first).toMatchObject({ hostPreparing: true, invoice: null, hostMakesInvoice: false });
+    release("inv-ready");
+    await new Promise((res) => setTimeout(res, 10));
+    const second = (await app.inject({ method: "POST", url: `/api/rsvps/${r.id}/prepare`, payload: {} })).json();
+    expect(second).toMatchObject({ hostPreparing: false, invoice: "inv-ready" });
+    expect(calls).toBe(1);
+  });
+
   it("refuses an unknown RSVP and a bad body", async () => {
     const s = await setup();
     expect((await s.app.inject({ url: "/api/rsvps/nope" })).statusCode).toBe(400);

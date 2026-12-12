@@ -19,9 +19,12 @@ const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
 export interface EngineRouteOptions {
   /** Makes the invoice for a host whose wallet we run. Absent when there is none. */
   makeOursInvoice?: (hostId: string, hash: string, amountCkb: number, finalDeltaMs: number) => Promise<string>;
+  /** How long a prepare call waits for a host wallet we run before it answers "still preparing". */
+  prepareWaitMs?: number;
 }
 
 export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signPublicKey: string, now: () => number = Date.now, options: EngineRouteOptions = {}): void {
+  const making = new Map<string, Promise<string>>();
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof EngineError) return reply.code(error.code === "BAD_REQUEST" ? 400 : 409).send({ error: error.code, message: error.message });
     return reply.code(500).send({ error: "NODE_DOWN", message: sentence("NODE_DOWN") });
@@ -155,11 +158,23 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
       const ev = engine.store.event(r.event)!;
       const host = engine.store.host(ev.host)!;
       let invoice = r.invoice;
+      let preparing = false;
       if (!invoice && host.ours && options.makeOursInvoice) {
-        invoice = await options.makeOursInvoice(host.id, r.hash, prep.amount, prep.finalExpiryDeltaMs);
-        engine.attachInvoice(r.id, invoice, prep.finalExpiryDeltaMs);
+        // Making a host's wallet the first time takes minutes, so the answer does not wait for it: the guest asks again.
+        let work = making.get(r.id);
+        if (!work) {
+          work = options.makeOursInvoice(host.id, r.hash, prep.amount, prep.finalExpiryDeltaMs).then((made) => {
+            engine.attachInvoice(r.id, made, prep.finalExpiryDeltaMs);
+            return made;
+          });
+          making.set(r.id, work);
+          work.catch(() => making.delete(r.id));
+        }
+        const done = await Promise.race([work, new Promise<null>((resolve) => setTimeout(() => resolve(null), options.prepareWaitMs ?? 20_000))]).catch(() => null);
+        invoice = done ?? engine.store.rsvp(r.id)?.invoice ?? null;
+        preparing = !invoice;
       } else if (!invoice) engine.store.addTask(host.id, r.id, "invoice", now());
-      return { ...prep, invoice, hostMakesInvoice: !invoice, network: "CKB testnet" };
+      return { ...prep, invoice, hostMakesInvoice: !host.ours && !invoice, hostPreparing: preparing, network: "CKB testnet" };
     } catch (e) {
       return fail(reply, e);
     }

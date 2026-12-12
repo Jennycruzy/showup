@@ -31,6 +31,8 @@ export interface OursAdminOptions {
   adminKey: string;
   keys: OursDoorKeys;
   now?: () => number;
+  /** Starts making the host's wallet in the background, so it is ready when guests arrive. */
+  warm?: (hostId: string) => void;
 }
 
 /**
@@ -60,6 +62,7 @@ export function registerOursAdmin(app: FastifyInstance, engine: Engine, options:
       .safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: "BAD_REQUEST", message: "That request is not allowed." });
     const ev = engine.createEvent({ id: body.data.id, host, title: body.data.title, place: body.data.place, start: body.data.start, spots: body.data.spots, deposit: body.data.deposit, grace_min: body.data.graceMin, free_cancel_h: body.data.freeCancelH, lock_window_h: body.data.lockWindowH, lock_close_min: body.data.lockCloseMin, door_open_min: body.data.doorOpenMin, label: body.data.label });
+    options.warm?.(host);
     return { id: ev.id, label: ev.label };
   });
 
