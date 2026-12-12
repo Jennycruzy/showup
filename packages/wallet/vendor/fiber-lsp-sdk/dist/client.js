@@ -1202,7 +1202,9 @@ export class FiberLspClient {
     }
     async paymentContext(r, channelId, hold = false) {
         const opening = this.opening(r, channelId);
-        check(opening.stage === 'ready' && opening.info.ready, 'NOT_READY', 'Selected channel is not ready');
+        // While transfers are on their way the signer's amounts and the node's differ, so a held or concurrent
+        // operation needs the channel to have been ready once and to be ready on the node now, not at rest.
+        check(opening.stage === 'ready' && (hold || opening.info.ready), 'NOT_READY', 'Selected channel is not ready');
         if (hold) {
             // Many invoices may wait for their payers at once. Each one is judged by its own transfer,
             // not by the channel's balances, so the channel does not have to be at rest.
@@ -1433,13 +1435,15 @@ export class FiberLspClient {
                 // Many payments may be on their way at once, but never more than what can be spent:
                 // the channel's spendable balance, less what is committed to payments not yet in the channel.
                 const live = (await this.queryChannels(r)).find((c) => c.channel_id === options.channelId);
-                check(live, 'NOT_READY', 'Selected channel is not available');
+                check(live && stateName(live.state) === 'ChannelReady', 'NOT_READY', 'Selected channel is not available');
                 const inFlight = r.payments
                     .filter((p) => p.hold && p.info.direction === 'outgoing' && !p.info.complete && p.info.channelId === options.channelId)
                     .reduce((sum, p) => sum + fromHex(p.authorization.amount), 0n);
-                const alreadyInChannel = fromHex(live.offered_tlc_balance);
-                const notYet = inFlight > alreadyInChannel ? inFlight - alreadyInChannel : 0n;
-                const spendable = fromHex(live.local_balance) > notYet ? fromHex(live.local_balance) - notYet : 0n;
+                // The node's local balance still includes what is on its way out (offered), so whichever is larger,
+                // what the channel lists as offered or what this wallet has sent, is what is not spendable.
+                const offered = fromHex(live.offered_tlc_balance);
+                const committed = inFlight > offered ? inFlight : offered;
+                const spendable = fromHex(live.local_balance) > committed ? fromHex(live.local_balance) - committed : 0n;
                 check(amount <= spendable, 'INSUFFICIENT_BALANCE', 'Not enough spendable balance for another payment while the others are on their way');
             }
             else
