@@ -21,6 +21,7 @@
     "many": "tsx src/many.ts",
     "recover": "tsx src/recover.ts",
     "browser": "tsx src/browser.ts",
-    "cell": "tsx src/cell.ts"
+    "cell": "tsx src/cell.ts",
+    "payout": "tsx src/payout.ts"
   }
 }
