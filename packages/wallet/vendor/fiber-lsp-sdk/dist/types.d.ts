@@ -208,6 +208,8 @@ export interface ParsedInvoice {
     signed: boolean;
 }
 export interface CreateInvoiceOptions {
+    /** Create the invoice for this hash. The secret is not generated here; give it later with settleInvoice. */
+    paymentHash?: Hex;
     channelId: Hex;
     amount: bigint;
     expirySeconds?: number;

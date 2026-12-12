@@ -5,7 +5,7 @@ import { validateRecord } from './manager.js';
 import { recordKey } from './state.js';
 import { signerAction, parseInvoice, paymentHash, transactionHash, verifyInvoiceResponse, validatePublicKey, } from './wasm/index.js';
 import { verifyFunding, verifyInvoice, fundingConfirmed, makeClose, verifyCloseTransaction, sameRaw, stateName, settled, versions, reconcilePayment, rpcNetwork, latest, } from './verification.js';
-import { Mutex, clone, canonical, fromHex, toHex, hash, pubkey, bytesToHex, randomBytes, } from './utils.js';
+import { Mutex, clone, canonical, fromHex, toHex, hash, pubkey, bytesToHex, hexToBytes, randomBytes, } from './utils.js';
 import { FiberLspEvent } from './types.js';
 const TAG = '0xffdc';
 const MAX_INVOICE_DESCRIPTION_BYTES = 639;
@@ -1201,11 +1201,20 @@ export class FiberLspClient {
             const conflict = this.invoiceChannelConflict(await this.queryChannels(r), options.channelId, opening.terms.udtTypeScript);
             if (conflict)
                 throw new FiberLspError('CONFLICT', conflict);
-            const preimage = randomBytes();
             const algorithm = options.hashAlgorithm ?? 'ckb_hash';
-            const payment = paymentHash(preimage, algorithm);
-            const preimageHex = bytesToHex(preimage);
-            preimage.fill(0);
+            let payment, preimageHex;
+            if (options.paymentHash !== undefined) {
+                // The secret stays with its owner; this device only learns the hash.
+                hash(options.paymentHash);
+                check(!r.payments.some((p) => p.info.paymentHash === options.paymentHash), 'CONFLICT', 'This payment hash already has a record');
+                payment = options.paymentHash;
+            }
+            else {
+                const preimage = randomBytes();
+                payment = paymentHash(preimage, algorithm);
+                preimageHex = bytesToHex(preimage);
+                preimage.fill(0);
+            }
             const authorization = this.authorization(network, payment, options.amount, true, this.now() + expiry * 1000, final);
             authorization.hash_algorithm = algorithm;
             const request = {
@@ -1247,7 +1256,7 @@ export class FiberLspClient {
                 action: 'authorizeInvoice',
                 channelId: options.channelId,
                 authorization,
-                preimage: preimageHex,
+                ...(preimageHex ? { preimage: preimageHex } : {}),
             });
             const result = await this.submitInvoice(r, p);
             if (result instanceof RpcError)
@@ -1268,6 +1277,27 @@ export class FiberLspClient {
             p.info.version++;
             await this.save(r);
             this.emit(FiberLspEvent.InvoiceChanged, p.info);
+            return clone(p.info);
+        });
+    }
+    /**
+     * Hands the secret for an invoice that was created from a hash only.
+     * The sync that follows releases it and settles the invoice; until then nothing is settled.
+     */
+    async settleInvoice({ paymentHash: id, preimage }) {
+        hash(id);
+        hash(preimage);
+        return this.run(async (r) => {
+            const p = r.payments.find((entry) => entry.info.direction === 'incoming' && entry.info.paymentHash === id);
+            check(p, 'NOT_FOUND', 'No invoice with this payment hash');
+            check(!p.info.complete, 'CONFLICT', 'This invoice is already finished');
+            const algorithm = p.authorization?.hash_algorithm ?? 'ckb_hash';
+            check(paymentHash(hexToBytes(preimage), algorithm) === id, 'INVALID_ARGUMENT', 'The secret does not match the payment hash');
+            if (!p.preimage) {
+                p.preimage = preimage;
+                await this.save(r);
+            }
+            await this.sync(r);
             return clone(p.info);
         });
     }

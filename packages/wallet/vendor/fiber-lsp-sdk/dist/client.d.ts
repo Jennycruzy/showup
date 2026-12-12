@@ -82,6 +82,10 @@ export declare class FiberLspClient {
         paymentHash: Hex;
         invoice: string;
     }>;
+    settleInvoice(options: {
+        paymentHash: Hex;
+        preimage: Hex;
+    }): Promise<PaymentInfo>;
     payInvoice(options: PayInvoiceOptions): Promise<PaymentInfo>;
     keysend(options: KeysendOptions): Promise<PaymentInfo>;
     credentialsChanged(): void;
