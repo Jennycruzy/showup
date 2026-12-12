@@ -125,7 +125,7 @@ export class Engine {
     const legs = await this.ports.legExpiries(r.hash);
     const now = this.now();
     this.store.move(r.id, "locked", "engine", "the host's wallet took the transfer", now, { legs }, { deadline: hardDeadline(legs), locked_at: now });
-    this.store.db.prepare("update rsvps set refund_by = ? where id = ?").run(legs[0] ?? null, r.id);
+    this.store.db.prepare("update rsvps set refund_by = ? where id = ?").run(legs.length ? Math.max(...legs) : null, r.id);
     return true;
   }
 
@@ -355,7 +355,7 @@ export class Engine {
     return e;
   }
 
-  /** The time the guest's refund is certain by on its own, read back from the node when the deposit locked. */
+  /** The time the guest's refund is certain by on its own: the latest leg's expiry, read back from the nodes when the deposit locked. */
   refundBy(rsvpId: string): number | null {
     const row = this.store.db.prepare("select refund_by from rsvps where id = ?").get(rsvpId) as unknown as { refund_by: number | null } | undefined;
     return row?.refund_by ?? null;

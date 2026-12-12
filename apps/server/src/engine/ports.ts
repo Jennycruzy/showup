@@ -11,7 +11,7 @@ export interface NodePorts {
   invoiceState(hash: string): Promise<InvoiceState>;
   /** Cancels the invoice at the LSP with the host's access token. Only called when it is safe, see `safeCancel`. */
   cancelInvoice(hash: string): Promise<void>;
-  /** Expiry of each leg of the held transfer, read back from the nodes: guest to LSP first, LSP to host second. */
+  /** Expiry of every leg of the held transfer (guest to LSP and LSP to host), read back from the nodes. */
   legExpiries(hash: string): Promise<number[]>;
   /**
    * Hands the secret to a host wallet that we run, which settles the invoice. Returns false when the host's wallet is

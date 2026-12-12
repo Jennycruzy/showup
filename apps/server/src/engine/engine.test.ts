@@ -93,7 +93,7 @@ describe("locking", () => {
     const r = await lockOne(s);
     expect(r.state).toBe("locked");
     expect(r.deadline).toBe(s.clock.now + 5 * 24 * HOUR - 12 * HOUR);
-    expect(s.engine.refundBy(r.id)).toBe(s.clock.now + 8 * 24 * HOUR);
+    expect(s.engine.refundBy(r.id)).toBe(s.clock.now + 8 * 24 * HOUR); // the latest leg
   });
   it("does not lock while the host's wallet is closed", async () => {
     const s = setup();
