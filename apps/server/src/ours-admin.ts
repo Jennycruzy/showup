@@ -63,6 +63,21 @@ export function registerOursAdmin(app: FastifyInstance, engine: Engine, options:
     return { id: ev.id, label: ev.label };
   });
 
+  /** The host's "Waive" tap for an event we run. */
+  app.post("/api/admin/ours/rsvps/:rsvp/waive", async (req, reply) => {
+    if (req.headers["x-admin-key"] !== options.adminKey) return reply.code(401).send({ error: "NOT_YOUR_EVENT", message: "That is not allowed." });
+    const r = engine.store.rsvp((req.params as { rsvp: string }).rsvp);
+    const ev = r ? engine.store.event(r.event) : undefined;
+    if (!r || !ev || !engine.store.host(ev.host)?.ours) return reply.code(404).send({ error: "BAD_REQUEST", message: "That request is not allowed." });
+    try {
+      await engine.waive(r.id);
+      const now = engine.store.rsvp(r.id)!;
+      return { ok: true, state: now.state, decision: now.pending_to };
+    } catch (e) {
+      return reply.code(409).send({ error: (e as { code?: string }).code ?? "BAD_REQUEST", message: (e as Error).message });
+    }
+  });
+
   /** The door screen of an event we run: a fresh code every 30 seconds. */
   app.get("/api/ours/events/:event/door", async (req, reply) => {
     const { event } = req.params as { event: string };

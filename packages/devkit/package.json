@@ -30,6 +30,7 @@
     "refunds": "tsx src/refunds.ts",
     "forceclose": "tsx src/forceclose.ts",
     "fifty": "tsx src/fifty.ts",
-    "hostoffline": "tsx src/hostoffline.ts"
+    "hostoffline": "tsx src/hostoffline.ts",
+    "states": "tsx src/states.ts"
   }
 }

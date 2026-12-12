@@ -57,6 +57,18 @@ describe("hosts we run", () => {
     expect((await s.app.inject({ method: "POST", url: "/api/admin/ours/hosts/o1/events", headers: admin, payload: { ...body, label: "PUBLIC", id: "e2" } })).statusCode).toBe(400);
   });
 
+  it("let the admin waive a deposit of a host we run, and nobody else", async () => {
+    const s = setup();
+    await s.app.inject({ method: "POST", url: "/api/admin/ours/hosts", headers: admin, payload: { id: "o1", name: "Ours" } });
+    await s.app.inject({ method: "POST", url: "/api/admin/ours/hosts/o1/events", headers: admin, payload: { id: "e1", title: "T", start: T0 + 30 * HOUR, spots: 5, deposit: 10, graceMin: 1, freeCancelH: 0 } });
+    s.clock.now = T0 + 12 * HOUR;
+    const r = s.engine.book("e1", "g", "OURS");
+    expect((await s.app.inject({ method: "POST", url: `/api/admin/ours/rsvps/${r.id}/waive`, payload: {} })).statusCode).toBe(401);
+    const res = await s.app.inject({ method: "POST", url: `/api/admin/ours/rsvps/${r.id}/waive`, headers: admin, payload: {} });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toBe("NOT_LOCKED");
+  });
+
   it("serve a door code that the engine accepts", async () => {
     const s = setup();
     await s.app.inject({ method: "POST", url: "/api/admin/ours/hosts", headers: admin, payload: { id: "o1", name: "Ours" } });
