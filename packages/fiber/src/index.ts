@@ -59,7 +59,8 @@ export class FiberRpc {
           "content-type": "application/json",
           ...(this.options.token ? { authorization: `Bearer ${this.options.token}` } : {}),
         },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        // The node takes one object as a one-item list.
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: Array.isArray(params) ? params : [params] }),
         signal: AbortSignal.timeout(this.options.timeoutMs ?? 10_000),
       });
     } catch (error) {
