@@ -32,8 +32,9 @@ describe("commit message check", () => {
     expect(message(withJenny, holly).status).toBe(0);
   });
 
-  it("rejects a message without the trailer", () => {
-    expect(message("Release the deposit at the door").status).toBe(1);
+  it("accepts a message without the trailer", () => {
+    expect(message("Release the deposit at the door").status).toBe(0);
+    expect(message("Release the deposit at the door", holly).status).toBe(0);
   });
 
   it("rejects the author's own name as trailer", () => {

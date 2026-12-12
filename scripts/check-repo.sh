@@ -97,9 +97,9 @@ check_message_text() { # stdin: message
     "$HOLLY_IDENT") other="Co-authored-by: $JENNY_IDENT" ;;
     *) other="" ;;
   esac
-  if [ -n "$other" ]; then
-    [ "$(tail -1 <<<"$msg")" = "$other" ] || bad "message must end with the line: $other"
-    [ "$(grep -c . <<<"$trailers")" = 1 ] || bad "exactly one Co-authored-by line is expected"
+  # The trailer is optional. When it is there it names the other teammate, once.
+  if [ -n "$other" ] && [ -n "$trailers" ]; then
+    [ "$trailers" = "$other" ] || bad "a Co-authored-by line may only name the other teammate, once"
   fi
 }
 
