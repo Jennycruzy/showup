@@ -43,6 +43,7 @@ create table if not exists rsvps (
   pending_to text,
   pending_since integer,
   locked_at integer,
+  refund_by integer,
   decided_at integer,
   created integer not null
 );

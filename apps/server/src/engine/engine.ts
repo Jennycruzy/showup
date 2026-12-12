@@ -1,0 +1,371 @@
+import { randomUUID } from "node:crypto";
+import {
+  EngineError,
+  checkArrivedMark,
+  checkDoorPass,
+  deadlineStatus,
+  finalExpiryDelta,
+  freeCancelEnd,
+  graceEnd,
+  graceEnded,
+  hardDeadline,
+  isFinal,
+  keeperAction,
+  lockClosesAt,
+  lockWindow,
+  markArrived,
+  newSecret,
+  openSecret,
+  sealSecret,
+  signNotice,
+  waive,
+  cancel,
+  checkIn,
+  eventCancelled,
+  cancelOutcome,
+  HOUR,
+  type ArrivedMark,
+  type Decision,
+  type DoorPass,
+  type EventTimes,
+  type Notice,
+  type NoticeKind,
+  type RsvpState,
+} from "@showup/engine";
+import { safeCancel, type NodePorts } from "./ports.js";
+import type { EventRow, RsvpRow, Store } from "./store.js";
+
+export interface EngineConfig {
+  /** Seals the deposit secrets in the database. */
+  sealKey: string;
+  /** Signs release notices. */
+  signKey: string;
+  now?: () => number;
+  newId?: () => string;
+}
+
+export type Label = "OURS" | "JUDGE" | "PUBLIC";
+
+const times = (e: EventRow): EventTimes => ({ start: e.start, graceMin: e.grace_min, freeCancelHours: e.free_cancel_h });
+const HOLDS_NO_SPOT: RsvpState[] = ["expired_unlocked", "released_cancel"];
+export const holdsSpot = (s: RsvpState): boolean => !HOLDS_NO_SPOT.includes(s);
+
+export class Engine {
+  private readonly now: () => number;
+  private readonly newId: () => string;
+
+  constructor(
+    readonly store: Store,
+    readonly ports: NodePorts,
+    private readonly cfg: EngineConfig,
+  ) {
+    this.now = cfg.now ?? Date.now;
+    this.newId = cfg.newId ?? (() => randomUUID());
+  }
+
+  // ---- setting up -------------------------------------------------------------------------------------------
+
+  createHost(input: { id: string; name: string; currency?: string; doorPub: string; ours?: boolean }): void {
+    this.store.insertHost({ id: input.id, name: input.name, currency: input.currency ?? "CKB", door_pub: input.doorPub, ours: input.ours ? 1 : 0, created: this.now() });
+  }
+
+  createEvent(input: Omit<EventRow, "id" | "created" | "status" | "kind" | "end_at"> & { id?: string; endAt?: number | null }): EventRow {
+    const row: EventRow = { id: input.id ?? this.newId(), host: input.host, kind: "EVENT", title: input.title, place: input.place, start: input.start, end_at: input.endAt ?? null, spots: input.spots, deposit: input.deposit, grace_min: input.grace_min, free_cancel_h: input.free_cancel_h, lock_window_h: input.lock_window_h, label: input.label, status: "active", created: this.now() };
+    if (!this.store.host(row.host)) throw new EngineError("BAD_REQUEST");
+    this.store.insertEvent(row);
+    return row;
+  }
+
+  // ---- RSVP and locking -------------------------------------------------------------------------------------
+
+  spotsTaken(eventId: string): number {
+    return this.store.rsvpsOf(eventId).filter((r) => holdsSpot(r.state) && r.waitlist_pos === null).length;
+  }
+
+  /** A guest RSVPs. Nothing moves yet: the deposit locks later, in the lock window. */
+  book(eventId: string, guestRef: string, label: Label = "PUBLIC"): RsvpRow {
+    const ev = this.store.event(eventId);
+    if (!ev || ev.status !== "active") throw new EngineError("BAD_REQUEST");
+    const now = this.now();
+    if (now > lockClosesAt(times(ev))) throw new EngineError("BAD_REQUEST");
+    const full = this.spotsTaken(eventId) >= ev.spots;
+    const waiting = this.store.rsvpsOf(eventId).filter((r) => r.waitlist_pos !== null).length;
+    const { secret, hash } = newSecret();
+    const id = this.newId();
+    const window = lockWindow(times(ev), ev.lock_window_h, now);
+    this.store.insertRsvp({ id, event: eventId, label, guest_ref: guestRef, hash, secret_enc: sealSecret(secret, hash, this.cfg.sealKey), state: window === "open" ? "booked" : "waiting_lock", waitlist_pos: full ? waiting + 1 : null, created: now });
+    return this.store.rsvp(id)!;
+  }
+
+  /** The numbers a wallet needs to lock: the hash for the host's invoice, how long to hold, how much. */
+  prepareLock(rsvpId: string): { hash: string; finalExpiryDeltaMs: number; amount: number } {
+    const r = this.must(rsvpId);
+    const ev = this.mustEvent(r.event);
+    if (r.waitlist_pos !== null) throw new EngineError("EVENT_FULL");
+    if (r.state !== "booked" && r.state !== "waiting_lock") throw new EngineError("ALREADY_DECIDED");
+    const now = this.now();
+    const window = lockWindow(times(ev), ev.lock_window_h, now);
+    if (window === "too_early") throw new EngineError("TOO_FAR", { days: Math.ceil(ev.lock_window_h / 24), date: new Date(ev.start - ev.lock_window_h * HOUR).toISOString().slice(0, 10) });
+    if (window === "closed") throw new EngineError("BAD_REQUEST");
+    return { hash: r.hash, finalExpiryDeltaMs: finalExpiryDelta(times(ev), now), amount: ev.deposit };
+  }
+
+  attachInvoice(rsvpId: string, invoice: string, finalDeltaMs: number): void {
+    this.must(rsvpId);
+    this.store.setInvoice(rsvpId, invoice, finalDeltaMs);
+  }
+
+  /** Looks at the invoice; when the host's wallet has taken the guest's transfer, the deposit is locked. */
+  async observeLock(rsvpId: string): Promise<boolean> {
+    const r = this.must(rsvpId);
+    if (r.state === "locked") return true;
+    if ((r.state !== "booked" && r.state !== "waiting_lock") || !r.invoice) return false;
+    const st = await this.ports.invoiceState(r.hash);
+    if (st.status !== "Received") return false;
+    const legs = await this.ports.legExpiries(r.hash);
+    const now = this.now();
+    this.store.move(r.id, "locked", "engine", "the host's wallet took the transfer", now, { legs }, { deadline: hardDeadline(legs), locked_at: now });
+    this.store.db.prepare("update rsvps set refund_by = ? where id = ?").run(legs[0] ?? null, r.id);
+    return true;
+  }
+
+  // ---- decisions --------------------------------------------------------------------------------------------
+
+  async checkIn(rsvpId: string, pass: DoorPass): Promise<Decision> {
+    const r = this.must(rsvpId);
+    const ev = this.mustEvent(r.event);
+    const host = this.store.host(ev.host)!;
+    const code = checkDoorPass(pass, ev.id, host.door_pub, this.now());
+    if (code === "old" || code === "future") throw new EngineError("CODE_OLD");
+    if (code !== "ok") throw new EngineError("BAD_REQUEST");
+    return this.apply(r, checkIn(r.state, times(ev), this.now()), "guest", "checked_in");
+  }
+
+  async arrived(rsvpId: string, mark: ArrivedMark): Promise<Decision> {
+    const r = this.must(rsvpId);
+    const ev = this.mustEvent(r.event);
+    const host = this.store.host(ev.host)!;
+    if (!checkArrivedMark(mark, ev.id, r.id, host.door_pub, this.now())) throw new EngineError("BAD_REQUEST");
+    return this.apply(r, markArrived(r.state, times(ev), this.now()), "host", "released");
+  }
+
+  async waive(rsvpId: string): Promise<Decision> {
+    const r = this.must(rsvpId);
+    return this.apply(r, waive(r.state), "host", "released");
+  }
+
+  /** What cancelling would do right now, shown before the tap. */
+  cancelPreview(rsvpId: string): "released" | "claimed" {
+    const r = this.must(rsvpId);
+    return cancelOutcome(times(this.mustEvent(r.event)), this.now());
+  }
+
+  async guestCancel(rsvpId: string): Promise<Decision> {
+    const r = this.must(rsvpId);
+    if (r.state === "booked" || r.state === "waiting_lock") {
+      // Nothing is locked: the spot goes back and nothing is charged. A transfer that is on its way is given back by the host's wallet.
+      this.store.move(r.id, "expired_unlocked", "guest", "cancelled before locking", this.now());
+      await this.afterUnlockedCancel(r);
+      return { kind: "none" };
+    }
+    return this.apply(r, cancel(r.state, times(this.mustEvent(r.event)), this.now()), "guest", "released");
+  }
+
+  async cancelEvent(eventId: string): Promise<number> {
+    const ev = this.mustEvent(eventId);
+    this.store.setEventStatus(eventId, "cancelled");
+    let released = 0;
+    for (const r of this.store.rsvpsOf(eventId)) {
+      if (r.state === "locked") {
+        await this.apply(r, eventCancelled(r.state), "host", "released");
+        released++;
+      } else if (r.state === "booked" || r.state === "waiting_lock") {
+        this.store.move(r.id, "expired_unlocked", "host", "the event was cancelled", this.now());
+        await this.afterUnlockedCancel(r);
+      }
+    }
+    void ev;
+    return released;
+  }
+
+  /** A guest who cancelled before the host's wallet took the transfer: the host's wallet gives it back when it opens. */
+  private async afterUnlockedCancel(r: RsvpRow): Promise<void> {
+    const ev = this.mustEvent(r.event);
+    if (r.invoice) {
+      const rel = await safeCancel(this.ports, r.hash).catch(() => "waiting_for_host" as const);
+      if (rel === "waiting_for_host") this.store.addTask(ev.host, r.id, "cancel", this.now());
+    }
+    this.promote(ev.id);
+  }
+
+  /** The next person on the waiting list gets the spot. */
+  promote(eventId: string): RsvpRow | null {
+    const ev = this.mustEvent(eventId);
+    if (ev.status !== "active") return null;
+    if (this.spotsTaken(eventId) >= ev.spots) return null;
+    const next = this.store.rsvpsOf(eventId).filter((x) => x.waitlist_pos !== null && !isFinal(x.state)).sort((a, b) => (a.waitlist_pos ?? 0) - (b.waitlist_pos ?? 0))[0];
+    if (!next) return null;
+    this.store.db.prepare("update rsvps set waitlist_pos = null where id = ?").run(next.id);
+    return this.store.rsvp(next.id)!;
+  }
+
+  /** Records the engine's decision, signs the notice the guest keeps, then tries to carry it out. */
+  private async apply(r: RsvpRow, d: Decision, actor: string, noticeKind: NoticeKind | "released"): Promise<Decision> {
+    if (d.kind === "refuse") throw new EngineError(d.code);
+    if (d.kind === "none") return d;
+    const now = this.now();
+    this.store.setPending(r.id, d.to, now);
+    if (d.kind === "release") {
+      const kind: NoticeKind = noticeKind === "checked_in" ? "checked_in" : "released";
+      const notice = signNotice({ rsvp: r.id, hash: r.hash, kind, outcome: d.to, at: now }, this.cfg.signKey);
+      if (!this.store.notices(r.id).some((n) => (n.body as Notice).outcome === d.to)) this.store.addNotice(r.id, kind, notice, now);
+    }
+    await this.carryOut(r.id, actor, d.reason);
+    return d;
+  }
+
+  /** Carries out a recorded decision as far as the nodes allow. Safe to call again at any time. */
+  async carryOut(rsvpId: string, actor = "engine", reason?: string): Promise<"done" | "waiting_for_host" | "nothing"> {
+    const r = this.must(rsvpId);
+    if (r.state !== "locked" || !r.pending_to) return "nothing";
+    const ev = this.mustEvent(r.event);
+    const to = r.pending_to;
+    const why = reason ?? `decided: ${to}`;
+    if (to.startsWith("released") || to === "timed_out") {
+      const rel = await safeCancel(this.ports, r.hash);
+      if (rel === "waiting_for_host") {
+        this.store.addTask(ev.host, r.id, "cancel", this.now());
+        // A wallet we run signs at once; any other host's wallet signs when it next opens.
+        await this.ports.cancelForHost(ev.host, r.hash).catch(() => false);
+        if ((await safeCancel(this.ports, r.hash)) !== "cancelled") return "waiting_for_host";
+      }
+      this.store.move(r.id, to, actor, why, this.now(), { cancelled: true });
+      this.store.finishTask(r.id, "cancel", this.now());
+      this.store.resolveAlerts(`${r.id}:waiting`);
+      return "done";
+    }
+    // claim: the host's wallet settles with the secret
+    const st = await this.ports.invoiceState(r.hash);
+    if (st.status === "Paid") {
+      this.store.move(r.id, to, actor, why, this.now(), { paid: true });
+      this.store.finishTask(r.id, "settle", this.now());
+      return "done";
+    }
+    this.store.addTask(ev.host, r.id, "settle", this.now());
+    const secret = openSecret(r.secret_enc, r.hash, this.cfg.sealKey);
+    const handled = await this.ports.settleForHost(ev.host, r.hash, secret).catch(() => false);
+    if (handled && (await this.ports.invoiceState(r.hash)).status === "Paid") {
+      this.store.move(r.id, to, actor, why, this.now(), { paid: true });
+      this.store.finishTask(r.id, "settle", this.now());
+      return "done";
+    }
+    return "waiting_for_host";
+  }
+
+  /** The secret, for the host's own wallet, only for a deposit the rule has decided to pay out. */
+  secretForSettling(rsvpId: string): string {
+    const r = this.must(rsvpId);
+    if (r.state !== "locked" || !r.pending_to?.startsWith("claimed")) throw new EngineError("ALREADY_DECIDED");
+    return openSecret(r.secret_enc, r.hash, this.cfg.sealKey);
+  }
+
+  // ---- the keeper -------------------------------------------------------------------------------------------
+
+  /** One pass of the keeper. Everything in it can be run again after a crash. */
+  async tick(): Promise<{ claimed: number; released: number; expired: number; alerts: number }> {
+    const now = this.now();
+    const out = { claimed: 0, released: 0, expired: 0, alerts: 0 };
+    // locks that landed
+    for (const ev of this.activeEvents()) {
+      for (const r of this.store.rsvpsOf(ev.id, ["booked", "waiting_lock"])) {
+        if (r.invoice) await this.observeLock(r.id).catch(() => false);
+        const fresh = this.store.rsvp(r.id)!;
+        if ((fresh.state === "booked" || fresh.state === "waiting_lock") && now > lockClosesAt(times(ev))) {
+          this.store.move(r.id, "expired_unlocked", "keeper", "not locked in time", now);
+          await this.afterUnlockedCancel(fresh);
+          out.expired++;
+        }
+      }
+    }
+    for (const r of this.store.lockedRsvps()) {
+      const ev = this.mustEvent(r.event);
+      if (r.pending_to) {
+        const res = await this.carryOut(r.id, "keeper").catch(() => "waiting_for_host" as const);
+        if (res === "waiting_for_host") out.alerts += this.waitingAlerts(this.store.rsvp(r.id)!, now);
+        continue;
+      }
+      const action = keeperAction({ graceHasEnded: graceEnded(r.state, times(ev), now).kind === "claim", deadline: r.deadline ?? Number.MAX_SAFE_INTEGER, now });
+      if (r.deadline !== null) {
+        const status = deadlineStatus(r.deadline, now);
+        if (status !== "ok" && this.store.alert("deadline", `Deposit ${r.id} is within 12 hours of its hard deadline (${new Date(r.deadline).toISOString()}).`, now, `${r.id}:deadline`)) out.alerts++;
+      }
+      if (action === "release") {
+        this.store.setPending(r.id, "timed_out", now);
+        this.store.alert("timed_out", `Deposit ${r.id} passed its hard deadline and is being released.`, now, `${r.id}:timed_out`);
+        await this.carryOut(r.id, "keeper", "passed its hard deadline: released, never paid late");
+        out.released++;
+      } else if (action === "claim") {
+        const d = graceEnded(r.state, times(ev), now);
+        if (d.kind === "claim") {
+          this.store.setPending(r.id, d.to, now);
+          await this.carryOut(r.id, "keeper", d.reason);
+          out.claimed++;
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Alerts at 1, 6 and 24 hours of a refund waiting for the host's wallet. */
+  private waitingAlerts(r: RsvpRow, now: number): number {
+    if (!r.pending_since) return 0;
+    const hours = (now - r.pending_since) / HOUR;
+    let n = 0;
+    for (const mark of [1, 6, 24]) {
+      if (hours >= mark && this.store.alert("waiting_for_host", `Deposit ${r.id} has waited ${mark} hour(s) for the host's wallet.`, now, `${r.id}:waiting:${mark}`)) n++;
+    }
+    return n;
+  }
+
+  /** For the public host page: how many decided deposits still wait on this host's wallet, and for how long the oldest has waited. */
+  waitingOnHost(hostId: string): { count: number; oldestHours: number } {
+    const rows = this.store.db
+      .prepare("select r.pending_since as since from rsvps r join events e on e.id = r.event where e.host = ? and r.state = 'locked' and r.pending_to is not null")
+      .all(hostId) as unknown as { since: number }[];
+    const now = this.now();
+    const oldest = rows.reduce((m, r) => Math.max(m, now - r.since), 0);
+    return { count: rows.length, oldestHours: Math.floor(oldest / HOUR) };
+  }
+
+  // ---- helpers ----------------------------------------------------------------------------------------------
+
+  private activeEvents(): EventRow[] {
+    return this.store.db.prepare("select * from events where status = 'active'").all() as unknown as EventRow[];
+  }
+
+  private must(id: string): RsvpRow {
+    const r = this.store.rsvp(id);
+    if (!r) throw new EngineError("BAD_REQUEST");
+    return r;
+  }
+
+  private mustEvent(id: string): EventRow {
+    const e = this.store.event(id);
+    if (!e) throw new EngineError("BAD_REQUEST");
+    return e;
+  }
+
+  /** The time the guest's refund is certain by on its own, read back from the node when the deposit locked. */
+  refundBy(rsvpId: string): number | null {
+    const row = this.store.db.prepare("select refund_by from rsvps where id = ?").get(rsvpId) as unknown as { refund_by: number | null } | undefined;
+    return row?.refund_by ?? null;
+  }
+
+  graceEndOf(eventId: string): number {
+    return graceEnd(times(this.mustEvent(eventId)));
+  }
+
+  freeCancelEndOf(eventId: string): number {
+    return freeCancelEnd(times(this.mustEvent(eventId)));
+  }
+}
