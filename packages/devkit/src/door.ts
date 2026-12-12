@@ -44,19 +44,21 @@ await withPeopleList(net, ["door-1", "door-2", "door-3"], async (guests) => {
     const t0 = Date.now();
     const answer = await api(`/api/rsvps/${rsvps[i]}/checkin`, { pass });
     const answered = Date.now() - t0;
+    // The guest's wallet starts at once: the signed notice is in the answer, so it does not wait for the state to change.
+    const t1 = Date.now();
+    const back = finishRefund(guests[i]!.client, hashes[i] as Hex, { timeoutMs: 120_000, intervalMs: 150 }).then(() => Date.now() - t0);
     let finalMs = -1;
-    for (let k = 0; k < 200; k++) {
+    for (let k = 0; k < 400; k++) {
       const v = await api(`/api/rsvps/${rsvps[i]}`);
       if (v.state === "released_checkin") {
         finalMs = Date.now() - t0;
         break;
       }
-      await sleep(100);
+      await sleep(50);
     }
-    const t1 = Date.now();
-    await finishRefund(guests[i]!.client, hashes[i] as Hex, { timeoutMs: 120_000, intervalMs: 300 });
+    const totalMs = await back;
     const view = await api(`/api/rsvps/${rsvps[i]}`);
-    const row = { guest: guests[i]!.name, answered_ms: answered, decision: answer.decision, released_state_ms: finalMs, guest_wallet_ms: Date.now() - t1, total_ms: Date.now() - t0, steps: view.history?.at(-1)?.steps };
+    const row = { guest: guests[i]!.name, answered_ms: answered, decision: answer.decision, released_state_ms: finalMs, guest_wallet_ms: Date.now() - t1, total_ms: totalMs, steps: view.history?.at(-1)?.steps };
     rows.push(row);
     console.log(JSON.stringify(row));
   }
