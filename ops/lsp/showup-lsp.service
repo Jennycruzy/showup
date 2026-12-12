@@ -1,0 +1,21 @@
+[Unit]
+Description=SHOWUP hosted LSP node (CKB test network)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=showup
+Group=showup
+EnvironmentFile=/etc/showup/lsp.env
+ExecStart=/opt/showup/bin/fnn -c /opt/showup/lsp/config.yml -d /opt/showup/lsp
+Restart=always
+RestartSec=5
+MemoryMax=1200M
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
