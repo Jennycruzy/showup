@@ -34,6 +34,7 @@
     "hostoffline": "tsx src/hostoffline.ts",
     "states": "tsx src/states.ts",
     "cycle100": "tsx src/cycle100.ts",
-    "door": "tsx src/door.ts"
+    "door": "tsx src/door.ts",
+    "restart": "tsx src/restart.ts"
   }
 }
