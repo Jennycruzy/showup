@@ -279,6 +279,12 @@ export async function newPerson(net: Network, name: string, fundingCkb = net.nam
     return channels.find((c) => c.ready && c.channelId);
   }, net.name === "devnet" ? 180_000 : 900_000, 1000);
   const person: Person = { name, key, lock, lsp, storage, tenantId: tenant.tenantId, token, client, channelId: channel.channelId! };
+  // Saved again at every change, so a stopped check leaves state that matches the network.
+  let saving: Promise<void> = Promise.resolve();
+  const save = () => {
+    saving = saving.then(() => savePerson(person)).catch(() => undefined);
+  };
+  for (const event of ["channelChanged", "balanceChanged", "paymentChanged", "invoiceChanged"] as const) client.on(event as never, save as never);
   await savePerson(person);
   return person;
 }

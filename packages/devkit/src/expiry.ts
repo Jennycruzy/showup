@@ -34,8 +34,9 @@ const summary = (values: number[]) => {
 
 const net = await network();
 const samples: Sample[] = [];
-await withPeople(net, ["guest", "host"] as const, async ({ guest, host }) => {
-  for (const days of DAYS) {
+// A fresh pair for every setting: a wallet slows down as its own history grows.
+for (const days of DAYS) {
+  await withPeople(net, ["guest", "host"] as const, async ({ guest, host }) => {
     for (let i = 0; i < SAMPLES; i++) {
       const hash = ccc.hashCkb(ccc.bytesFrom(randomKey())) as Hex;
       const made = await host.client.createInvoice({ channelId: host.channelId, amount: 10n * CKB, paymentHash: hash, expirySeconds: 1800, finalTlcExpiryDeltaMs: days * 24 * HOUR });
@@ -55,8 +56,8 @@ await withPeople(net, ["guest", "host"] as const, async ({ guest, host }) => {
       samples.push(row);
       console.log(JSON.stringify(row));
     }
-  }
-});
+  });
+}
 
 const result = {
   samples_per_setting: SAMPLES,
