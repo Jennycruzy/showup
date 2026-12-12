@@ -35,6 +35,7 @@
     "states": "tsx src/states.ts",
     "cycle100": "tsx src/cycle100.ts",
     "door": "tsx src/door.ts",
-    "restartcheck": "tsx src/restart.ts"
+    "restartcheck": "tsx src/restart.ts",
+    "sweepkeys": "tsx src/sweepkeys.ts"
   }
 }
