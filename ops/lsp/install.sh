@@ -38,5 +38,6 @@ chown -R showup:showup /opt/showup/bin 2>/dev/null || true
 
 install -m 644 "$HERE/showup-lsp.service" /etc/systemd/system/showup-lsp.service
 systemctl daemon-reload
-systemctl enable --now showup-lsp.service
+systemctl enable showup-lsp.service
+systemctl restart showup-lsp.service
 echo "showup-lsp installed"
