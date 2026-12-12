@@ -21,9 +21,9 @@ function write(path, text) {
   chmodSync(path, 0o600);
 }
 
-function operatorToken(privateKey) {
+function operatorToken(privateKey, extra = "") {
   const builder = new BiscuitBuilder();
-  builder.addCode('read("node"); read("lsp"); write("lsp");');
+  builder.addCode(`read("node"); read("lsp"); write("lsp");${extra}`);
   return builder.build(privateKey).toBase64();
 }
 
@@ -39,6 +39,11 @@ if (cmd === "init") {
   write(pub, prefixed("ed25519", key.getPublicKey().toString()));
   write(tok, operatorToken(key));
   console.log("key pair and operator token written to", dir);
+} else if (cmd === "admin-token") {
+  // A wider token for the owner's own repairs (channels). Written next to the others, never given to the server.
+  const key = PrivateKey.fromString(readFileSync(priv, "utf8").trim());
+  write(join(dir, "admin.token"), operatorToken(key, ' read("channels"); write("channels"); read("peers"); read("payments");'));
+  console.log("admin token written to", dir);
 } else if (cmd === "token") {
   const key = PrivateKey.fromString(readFileSync(priv, "utf8").trim());
   write(tok, operatorToken(key));
