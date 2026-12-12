@@ -1,0 +1,32 @@
+{
+  "name": "fiber-lsp-sdk",
+  "version": "0.1.1",
+  "description": "TypeScript SDK for Fiber LSP tenant registration, channel management, payments, and recovery.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "fiber",
+    "lsp",
+    "ckb",
+    "sdk",
+    "typescript"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "ws": "^8.22.2"
+  },
+  "packageManager": "pnpm@11.17.0",
+  "private": true
+}

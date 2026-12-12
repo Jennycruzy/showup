@@ -56,7 +56,7 @@ check_names() {
 }
 
 # Files whose text is not scanned (generated or third-party).
-SKIP_CONTENT='(^|/)(pnpm-lock\.yaml|package-lock\.json|LICENSE)$|\.(png|jpg|jpeg|gif|webp|ico|woff2?|wasm|mp4)$'
+SKIP_CONTENT='(^|/)(pnpm-lock\.yaml|package-lock\.json|LICENSE)$|^packages/wallet/vendor/|\.(png|jpg|jpeg|gif|webp|ico|woff2?|wasm|mp4)$'
 
 staged_added_text() {
   local f
