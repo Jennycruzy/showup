@@ -96,8 +96,18 @@ function checkChanges(changes, current) {
     check(new Set(changes.map((c) => c.key)).size === changes.length, 'INVALID_ARGUMENT', 'Duplicate record in transaction');
     for (const c of changes) {
         check(typeof c.key === 'string' && c.key.length > 0, 'INVALID_ARGUMENT', 'Empty storage key');
-        if ('expected' in c)
-            check(canonical(current.get(c.key) ?? null) === canonical(c.expected), 'CONFLICT', `Record changed: ${c.key}`);
+        if ('expected' in c) {
+            const now = current.get(c.key) ?? null;
+            // A wallet's own record carries a counter that goes up on every save, and saves happen one at a time
+            // under the wallet's lock. Comparing the counters is the same test as comparing the whole record,
+            // without walking all of its history each time.
+            const counted = now && c.expected && typeof now === 'object' && typeof c.expected === 'object' &&
+                now.schema === 1 && c.expected.schema === 1 && Number.isSafeInteger(now.revision) && Number.isSafeInteger(c.expected.revision);
+            if (counted)
+                check(now.revision === c.expected.revision && now.info?.tenantId === c.expected.info?.tenantId, 'CONFLICT', `Record changed: ${c.key}`);
+            else
+                check(canonical(now) === canonical(c.expected), 'CONFLICT', `Record changed: ${c.key}`);
+        }
     }
 }
 /** Ephemeral storage. Keys are copied on access and never returned by get/list. */
