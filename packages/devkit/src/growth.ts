@@ -17,11 +17,12 @@ await withPeople(net, ["guest", "host"] as const, async ({ guest, host }) => {
     const made = await host.client.createInvoice({ channelId: host.channelId, amount: 10n * CKB, paymentHash: hash, expirySeconds: 1800, finalTlcExpiryDeltaMs: 3 * 86_400_000 });
     const t = Date.now();
     await guest.client.payInvoice({ channelId: guest.channelId, invoice: made.invoice, maxFee: CKB });
+    const payCall = Date.now() - t;
     await until("held", async () => (await host.client.getPayment({ paymentHash: hash, direction: "incoming" }))?.status === "Received", 120_000, 100);
     const lock = Date.now() - t;
     const release = await releaseHeld(net, guest, host, hash);
     const size = (await guest.storage.exportBackup("x")).length;
-    const row = { cycle: i, lock_ms: lock, release_ms: release, guest_saved_bytes: size, heap_mb: Math.round(process.memoryUsage().heapUsed / 1e6) };
+    const row = { cycle: i, pay_call_ms: payCall, lock_ms: lock, release_ms: release, guest_saved_bytes: size, heap_mb: Math.round(process.memoryUsage().heapUsed / 1e6) };
     rows.push(row);
     console.log(JSON.stringify(row));
   }
