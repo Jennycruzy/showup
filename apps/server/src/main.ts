@@ -55,7 +55,18 @@ void (async () => {
       throw new Error("the test coins did not arrive");
     },
   };
-  const host = Person.exists(env, "probe-host") ? await Person.restore(env, "probe-host") : await Person.create(env, "probe-host", 300n);
+  const made = async () => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return Person.exists(env, "probe-host") ? await Person.restore(env, "probe-host") : await Person.create(env, "probe-host", 300n);
+      } catch (error) {
+        if (attempt >= 8) throw error;
+        console.error(`probe host not ready (try ${attempt}):`, String(error).slice(0, 160));
+        await new Promise((resolve) => setTimeout(resolve, 30_000));
+      }
+    }
+  };
+  const host = await made();
   probeHost = {
     async invoice(amountCkb) {
       const secret = `0x${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex")}`;
