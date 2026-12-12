@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wallet check</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; padding: 16px; max-width: 560px; margin-inline: auto; line-height: 1.4; }
+    h1 { font-size: 1.25rem; margin: 0 0 4px; }
+    p { margin: 4px 0 12px; }
+    button { font: inherit; padding: 12px 14px; margin: 4px 4px 4px 0; border-radius: 10px; border: 1px solid #8884; background: #2b6; color: #fff; }
+    button.alt { background: transparent; color: inherit; }
+    button:disabled { opacity: .5; }
+    pre { background: #8881; padding: 10px; border-radius: 10px; white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 50vh; overflow: auto; }
+    .net { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #fb2; color: #000; }
+  </style>
+</head>
+<body>
+  <h1>Wallet check <span class="net">CKB testnet</span></h1>
+  <p>Run the steps in order on your phone. Every step prints what it saw. Press "Copy result" at the end and paste it back.</p>
+  <div id="buttons"></div>
+  <pre id="log"></pre>
+  <script type="module" src="./probe.ts"></script>
+</body>
+</html>
