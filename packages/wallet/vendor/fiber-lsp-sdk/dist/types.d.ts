@@ -218,6 +218,8 @@ export interface CreateInvoiceOptions {
     hashAlgorithm?: HashAlgorithm;
 }
 export interface PayInvoiceOptions {
+    /** Let several payments be on their way at once. Refused when the balance would not cover them all. */
+    concurrent?: boolean;
     channelId: Hex;
     invoice: string;
     maxFee: bigint;

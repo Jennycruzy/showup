@@ -1,4 +1,4 @@
-export type ErrorCode = 'INVALID_ARGUMENT' | 'CORRUPT_DATA' | 'NOT_FOUND' | 'NOT_READY' | 'LOCKED' | 'CLOSED' | 'CLEANING_UP' | 'CONFLICT' | 'REJECTED' | 'NETWORK' | 'AUTH' | 'RPC' | 'VERIFICATION' | 'STORAGE' | 'UNKNOWN_OUTCOME';
+export type ErrorCode = 'INVALID_ARGUMENT' | 'CORRUPT_DATA' | 'NOT_FOUND' | 'NOT_READY' | 'LOCKED' | 'CLOSED' | 'CLEANING_UP' | 'CONFLICT' | 'REJECTED' | 'NETWORK' | 'AUTH' | 'RPC' | 'VERIFICATION' | 'STORAGE' | 'UNKNOWN_OUTCOME' | 'INSUFFICIENT_BALANCE';
 export declare class FiberLspError extends Error {
     readonly code: ErrorCode;
     constructor(code: ErrorCode, message: string, options?: ErrorOptions);

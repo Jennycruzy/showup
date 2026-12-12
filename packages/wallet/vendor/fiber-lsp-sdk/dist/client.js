@@ -840,7 +840,7 @@ export class FiberLspClient {
                 // A held invoice is finished when its own transfer is gone from the channel.
                 p.info.complete =
                     holdTransferGone(id, records, c) &&
-                        (success ? p.releaseStarted === true : p.resolution === 'cancel' || !records.some((v) => v.tlcs.some((t) => t.paymentHash === id))) &&
+                        (success ? (p.info.direction === 'incoming' ? p.releaseStarted === true : p.resolution === 'fulfill') : p.resolution === 'cancel' || !records.some((v) => v.tlcs.some((t) => t.paymentHash === id))) &&
                         (await fundingConfirmed(this.chain, opening, r.info.fiberLsp.network));
             }
             else if (success ||
@@ -1402,7 +1402,8 @@ export class FiberLspClient {
         check(options.maxFee >= 0n, 'INVALID_ARGUMENT', 'Maximum fee must not be negative');
         const parsed = parseInvoice(options.invoice);
         return this.run(async (r) => {
-            const { opening, records, balances } = await this.paymentContext(r, options.channelId);
+            const concurrent = options.concurrent === true;
+            const { opening, records, balances } = await this.paymentContext(r, options.channelId, concurrent);
             const network = r.info.fiberLsp.network;
             verifyInvoice(parsed, network, opening.terms.udtTypeScript, this.now());
             check(!r.payments.some((p) => p.info.direction === 'outgoing' && p.info.paymentHash === parsed.paymentHash), 'CONFLICT', 'This invoice already has a payment record; query its payment hash');
@@ -1415,7 +1416,21 @@ export class FiberLspClient {
                     ? rateFee
                     : options.maxFee;
             const amount = parsed.amount + fee;
-            check(amount <= opening.info.localBalance, 'INVALID_ARGUMENT', 'Insufficient spendable channel balance');
+            if (concurrent) {
+                // Many payments may be on their way at once, but never more than what can be spent:
+                // the channel's spendable balance, less what is committed to payments not yet in the channel.
+                const live = (await this.queryChannels(r)).find((c) => c.channel_id === options.channelId);
+                check(live, 'NOT_READY', 'Selected channel is not available');
+                const inFlight = r.payments
+                    .filter((p) => p.hold && p.info.direction === 'outgoing' && !p.info.complete && p.info.channelId === options.channelId)
+                    .reduce((sum, p) => sum + fromHex(p.authorization.amount), 0n);
+                const alreadyInChannel = fromHex(live.offered_tlc_balance);
+                const notYet = inFlight > alreadyInChannel ? inFlight - alreadyInChannel : 0n;
+                const spendable = fromHex(live.local_balance) > notYet ? fromHex(live.local_balance) - notYet : 0n;
+                check(amount <= spendable, 'INSUFFICIENT_BALANCE', 'Not enough spendable balance for another payment while the others are on their way');
+            }
+            else
+                check(amount <= opening.info.localBalance, 'INVALID_ARGUMENT', 'Insufficient spendable channel balance');
             const operationId = bytesToHex(randomBytes());
             await this.confirm({
                 tenantId: this.tenantId,
@@ -1451,6 +1466,7 @@ export class FiberLspClient {
                 },
                 request,
                 authorization,
+                ...(concurrent ? { hold: true } : {}),
                 startVersions: versions(records),
                 startBalances: [toHex(balances[0]), toHex(balances[1])],
                 sent: false,

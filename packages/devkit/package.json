@@ -23,6 +23,7 @@
     "browser": "tsx src/browser.ts",
     "cell": "tsx src/cell.ts",
     "payout": "tsx src/payout.ts",
-    "tenants": "tsx src/tenants.ts"
+    "tenants": "tsx src/tenants.ts",
+    "growth": "tsx src/growth.ts"
   }
 }
