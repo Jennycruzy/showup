@@ -5,23 +5,23 @@ describe("which receiving wallet takes the next deposit", () => {
   it("starts with the first wallet", () => {
     expect(nextReceivingWallet([])).toEqual({ index: 0, isNew: true });
   });
-  it("fills one wallet to 25 and then opens the next", () => {
-    expect(nextReceivingWallet([{ index: 0, deposits: 24 }])).toEqual({ index: 0, isNew: false });
-    expect(nextReceivingWallet([{ index: 0, deposits: 25 }])).toEqual({ index: 1, isNew: true });
-    expect(nextReceivingWallet([{ index: 0, deposits: 25 }, { index: 1, deposits: 25 }])).toEqual({ index: 2, isNew: true });
+  it("fills one wallet to 8 and then opens the next", () => {
+    expect(nextReceivingWallet([{ index: 0, deposits: 7 }])).toEqual({ index: 0, isNew: false });
+    expect(nextReceivingWallet([{ index: 0, deposits: 8 }])).toEqual({ index: 1, isNew: true });
+    expect(nextReceivingWallet([{ index: 0, deposits: 8 }, { index: 1, deposits: 8 }])).toEqual({ index: 2, isNew: true });
   });
   it("uses room freed in an earlier wallet", () => {
-    expect(nextReceivingWallet([{ index: 0, deposits: 20 }, { index: 1, deposits: 3 }])).toEqual({ index: 0, isNew: false });
+    expect(nextReceivingWallet([{ index: 0, deposits: 6 }, { index: 1, deposits: 3 }])).toEqual({ index: 0, isNew: false });
   });
-  it("takes 300 deposits with 12 wallets", () => {
+  it("takes 300 deposits with 38 wallets", () => {
     const wallets: { index: number; deposits: number }[] = [];
     for (let i = 0; i < 300; i++) {
       const next = nextReceivingWallet(wallets);
       if (next.isNew) wallets.push({ index: next.index, deposits: 0 });
       wallets.find((w) => w.index === next.index)!.deposits++;
     }
-    expect(wallets).toHaveLength(12);
-    expect(Math.max(...wallets.map((w) => w.deposits))).toBe(25);
+    expect(wallets).toHaveLength(38);
+    expect(Math.max(...wallets.map((w) => w.deposits))).toBe(8);
   });
 });
 

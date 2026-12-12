@@ -1,8 +1,9 @@
 /**
- * A host's deposits are spread over a small set of receiving wallets, a new one every `perWallet` deposits.
+ * A host's deposits are spread over a small set of receiving wallets, a new one every `perWallet` deposits (8 by default).
  * To everyone else they are one host. This keeps each wallet's history short and each channel well under its lock limit.
  */
-export const DEPOSITS_PER_WALLET = 25;
+/** Eight keeps a lock on the test network at or under 4 s (evidence/wallet-growth.json). */
+export const DEPOSITS_PER_WALLET = 8;
 
 export interface ReceivingWallet {
   /** Position in the host's list, starting at 0. */

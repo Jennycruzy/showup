@@ -17,7 +17,7 @@ const schema = z.object({
   ADMIN_KEY: z.string().min(16),
   DB_PATH: z.string().default("/opt/showup/data/showup.db"),
   /** How many deposits one receiving wallet of a host takes before the next wallet is used. */
-  RECEIVING_WALLET_SIZE: z.coerce.number().int().min(1).max(100).default(25),
+  RECEIVING_WALLET_SIZE: z.coerce.number().int().min(1).max(100).default(8),
   DATA_DIR: z.string().default("/opt/showup/data"),
   /** Protects the saved wallet state of the wallets we run. */
   DATA_PASSWORD: z.string().min(12),

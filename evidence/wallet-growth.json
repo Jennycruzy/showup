@@ -32,26 +32,45 @@
       "release_ms": 2294
     }
   ],
-  "test_network_after_fixes": [
+  "test_network_by_deposit_number": [
     {
       "deposit": 1,
-      "lock_ms": 1767,
-      "release_ms": 2143
+      "lock_ms": 2866,
+      "release_ms": 3354
+    },
+    {
+      "deposit": 5,
+      "lock_ms": 3471,
+      "release_ms": 2485
+    },
+    {
+      "deposit": 8,
+      "lock_ms": 2917,
+      "release_ms": 3602
     },
     {
       "deposit": 10,
-      "lock_ms": 4167,
-      "release_ms": 3174
+      "lock_ms": 4209,
+      "release_ms": 4030
+    },
+    {
+      "deposit": 15,
+      "lock_ms": 4591,
+      "release_ms": 7425
     },
     {
       "deposit": 20,
-      "lock_ms": 5244,
-      "release_ms": 5290
+      "lock_ms": 6507,
+      "release_ms": 9514
     },
     {
       "deposit": 25,
-      "lock_ms": 6255,
-      "release_ms": 6466
+      "lock_ms": 6278,
+      "release_ms": 6841
     }
-  ]
+  ],
+  "receiving_wallet_size": {
+    "chosen": 8,
+    "why": "a lock on the test network stays at or under 4 s up to about the 8th deposit a wallet holds (2.9 s) and is 4.2 s at the 10th"
+  }
 }

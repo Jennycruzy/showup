@@ -23,7 +23,7 @@ const lines = [
   "",
   "| Deposit number | Lock time |",
   "|---|---|",
-  ...growth.test_network_after_fixes.map((r) => `| ${r.deposit} | ${secs(r.lock_ms)} |`),
+  ...growth.test_network_by_deposit_number.map((r) => `| ${r.deposit} | ${secs(r.lock_ms)} |`),
 ];
 const section = lines.join("\n");
 if (process.argv.includes("--write")) {
