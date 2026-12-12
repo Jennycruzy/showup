@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { debugRegisterTenant } from "fiber-lsp-sdk";
-import { FiberRpc } from "@showup/fiber";
+import { FiberRpc, sleepIdleWallets } from "@showup/fiber";
 import { ccc } from "@ckb-ccc/core";
 import { CKB, rpcCall } from "@showup/wallet";
 import { Person, loadTestnetNetwork, type LspNetwork } from "@showup/wallet/node";
@@ -143,7 +143,11 @@ const keeper = startKeeper(engine, {
     appendFileSync(alertLog, `${line}\n`);
   },
 });
-process.on("SIGTERM", () => keeper.stop());
+const janitor = setInterval(() => void sleepIdleWallets({ rpc: node, threshold: 40, log: (t) => console.log(t) }).catch((e) => console.error("janitor:", String(e))), 30_000);
+process.on("SIGTERM", () => {
+  keeper.stop();
+  clearInterval(janitor);
+});
 
 const app = buildApp({
   webDir: config.WEB_DIR,

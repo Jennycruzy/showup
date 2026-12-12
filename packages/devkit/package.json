@@ -11,7 +11,8 @@
     "js-yaml": "^5.4.1",
     "playwright": "^1.66.0",
     "ws": "^8.23.2",
-    "@showup/record": "workspace:*"
+    "@showup/record": "workspace:*",
+    "@showup/fiber": "workspace:*"
   },
   "scripts": {
     "hold": "tsx src/hold.ts",
@@ -31,6 +32,7 @@
     "forceclose": "tsx src/forceclose.ts",
     "fifty": "tsx src/fifty.ts",
     "hostoffline": "tsx src/hostoffline.ts",
-    "states": "tsx src/states.ts"
+    "states": "tsx src/states.ts",
+    "cycle100": "tsx src/cycle100.ts"
   }
 }
