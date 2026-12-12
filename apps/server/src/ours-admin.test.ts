@@ -15,7 +15,7 @@ function setup() {
   const clock = { now: T0 };
   const net = new FakeNetwork(() => clock.now);
   net.oursHosts.add("o1");
-  const engine = new Engine(new Store(openDb(":memory:")), net, { sealKey: `0x${"07".repeat(32)}`, signKey: newSigningKey().secretKey, now: () => clock.now });
+  const engine = new Engine(new Store(openDb(":memory:")), net, { sealKey: `0x${"07".repeat(32)}`, signKey: newSigningKey().secretKey, now: () => clock.now, followUp: { stepMs: 1, maxMs: 0 } });
   const dir = mkdtempSync(join(tmpdir(), "ours-"));
   const keys = new OursDoorKeys(join(dir, "keys.json"));
   const app = Fastify();

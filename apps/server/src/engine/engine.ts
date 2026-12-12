@@ -42,6 +42,8 @@ export interface EngineConfig {
   signKey: string;
   now?: () => number;
   newId?: () => string;
+  /** After a decision waits for the host's wallet, ask again this often for this long, so a wallet that signs in a second is noticed in a second. Zero turns it off. */
+  followUp?: { stepMs: number; maxMs: number };
   /** Called once for every deposit that reaches a decided state, for the evidence file. */
   onFinal?: (rsvp: RsvpRow, log: { at: number; actor: string; from_state: string; to_state: string; reason: string; node?: unknown }[], pendingSince: number | null) => void;
 }
@@ -231,8 +233,29 @@ export class Engine {
       const notice = signNotice({ rsvp: r.id, hash: r.hash, kind, outcome: d.to, at: now }, this.cfg.signKey);
       if (!this.store.notices(r.id).some((n) => (n.body as Notice).outcome === d.to)) this.store.addNotice(r.id, kind, notice, now);
     }
-    await this.carryOut(r.id, actor, d.reason);
+    const result = await this.carryOut(r.id, actor, d.reason);
+    if (result === "waiting_for_host") this.followUp(r.id, actor, d.reason);
     return d;
+  }
+
+  private readonly following = new Set<string>();
+
+  /** Asks again soon, in the background, until the nodes confirm or the time is up; the keeper carries on after that. */
+  private followUp(rsvpId: string, actor: string, reason: string): void {
+    const { stepMs, maxMs } = this.cfg.followUp ?? { stepMs: 300, maxMs: 20_000 };
+    if (maxMs <= 0 || this.following.has(rsvpId)) return;
+    this.following.add(rsvpId);
+    const end = Date.now() + maxMs;
+    const again = async () => {
+      try {
+        const res = await this.carryOut(rsvpId, actor, reason);
+        if (res !== "waiting_for_host" || Date.now() > end) return void this.following.delete(rsvpId);
+      } catch {
+        if (Date.now() > end) return void this.following.delete(rsvpId);
+      }
+      setTimeout(() => void again(), stepMs).unref();
+    };
+    setTimeout(() => void again(), stepMs).unref();
   }
 
   /** Carries out a recorded decision as far as the nodes allow. Safe to call again at any time. */

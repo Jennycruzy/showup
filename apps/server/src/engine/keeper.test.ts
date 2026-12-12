@@ -10,7 +10,7 @@ afterEach(() => vi.useRealTimers());
 
 function engineWith(tick: () => Promise<unknown>) {
   const net = new FakeNetwork();
-  const engine = new Engine(new Store(openDb(":memory:")), net, { sealKey: `0x${"07".repeat(32)}`, signKey: newSigningKey().secretKey });
+  const engine = new Engine(new Store(openDb(":memory:")), net, { sealKey: `0x${"07".repeat(32)}`, signKey: newSigningKey().secretKey, followUp: { stepMs: 1, maxMs: 0 } });
   engine.tick = tick as never;
   return engine;
 }

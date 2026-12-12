@@ -16,7 +16,7 @@ const sealKey = `0x${"07".repeat(32)}`;
 async function setup() {
   const clock = { now: START - 20 * HOUR };
   const net = new FakeNetwork(() => clock.now);
-  const engine = new Engine(new Store(openDb(":memory:")), net, { sealKey, signKey: sign.secretKey, now: () => clock.now });
+  const engine = new Engine(new Store(openDb(":memory:")), net, { sealKey, signKey: sign.secretKey, now: () => clock.now, followUp: { stepMs: 1, maxMs: 0 } });
   const app = Fastify();
   registerEngineRoutes(app, engine, sign.publicKey, () => clock.now);
   const auth = () => ({ "x-host-auth": makeHostAuth("h1", clock.now, door.secretKey) });

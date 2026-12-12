@@ -17,7 +17,7 @@ function setup(opts: { ours?: boolean; spots?: number; db?: string } = {}) {
   const net = new FakeNetwork(() => clock.now);
   const store = new Store(openDb(opts.db ?? ":memory:"));
   let n = 0;
-  const engine = new Engine(store, net, { sealKey, signKey: engineKey.secretKey, now: () => clock.now, newId: () => `id${++n}` });
+  const engine = new Engine(store, net, { sealKey, signKey: engineKey.secretKey, now: () => clock.now, newId: () => `id${++n}`, followUp: { stepMs: 1, maxMs: 0 } });
   engine.createHost({ id: "h1", name: "Tunde", doorPub: doorKey.publicKey, ours: !!opts.ours });
   if (opts.ours) net.oursHosts.add("h1");
   engine.createEvent({ id: "e1", host: "h1", title: "Meetup", place: "Lagos", start: START, deposit: 300, spots: opts.spots ?? 3, grace_min: 30, free_cancel_h: 24, lock_window_h: 24, label: "OURS" });
@@ -398,5 +398,29 @@ describe("the host's wallet is closed", () => {
     const s = setup({ ours: true });
     const r = await lockOne(s);
     expect(() => s.engine.secretForSettling(r.id)).toThrow();
+  });
+});
+
+describe("quick follow-up after a decision that waits for the host's wallet", () => {
+  it("notices a wallet that signs within a second", async () => {
+    const clock = { now: T0 };
+    const net = new FakeNetwork(() => clock.now);
+    const engine = new Engine(new Store(openDb(":memory:")), net, { sealKey, signKey: engineKey.secretKey, now: () => clock.now, newId: (() => { let n = 0; return () => `q${++n}`; })(), followUp: { stepMs: 5, maxMs: 2000 } });
+    engine.createHost({ id: "h1", name: "Tunde", doorPub: doorKey.publicKey });
+    engine.createEvent({ id: "e1", host: "h1", title: "Meetup", place: "", start: START, deposit: 300, spots: 3, grace_min: 30, free_cancel_h: 24, lock_window_h: 24, label: "OURS" });
+    clock.now = START - 20 * HOUR;
+    const r = engine.book("e1", "g1", "OURS");
+    const prep = engine.prepareLock(r.id);
+    net.make(prep.hash);
+    engine.attachInvoice(r.id, "inv", prep.finalExpiryDeltaMs);
+    net.guestPays(prep.hash);
+    await engine.observeLock(r.id);
+    clock.now = START - 25 * HOUR + 24 * HOUR - 1; // free cancel still open
+    clock.now = START - 24 * HOUR - 1;
+    await engine.guestCancel(r.id);
+    expect(engine.store.rsvp(r.id)?.state).toBe("locked");
+    setTimeout(() => net.hostCancels(prep.hash), 30);
+    await new Promise((res) => setTimeout(res, 150));
+    expect(engine.store.rsvp(r.id)?.state).toBe("released_cancel");
   });
 });
