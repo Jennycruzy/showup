@@ -1,0 +1,88 @@
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import type { FastifyInstance } from "fastify";
+import { makeArrivedMark, makeDoorPass, newSigningKey } from "@showup/engine";
+import { z } from "zod";
+import type { Engine } from "./engine/engine.js";
+
+/** The door keys of the hosts we run. Real hosts keep their own door key in their browser; these live here, in a private file. */
+export class OursDoorKeys {
+  private keys: Record<string, string>;
+
+  constructor(private readonly path: string) {
+    this.keys = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Record<string, string>) : {};
+  }
+
+  make(hostId: string): string {
+    const key = newSigningKey();
+    this.keys[hostId] = key.secretKey;
+    mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
+    writeFileSync(this.path, JSON.stringify(this.keys), { mode: 0o600 });
+    chmodSync(this.path, 0o600);
+    return key.publicKey;
+  }
+
+  secret(hostId: string): string | undefined {
+    return this.keys[hostId];
+  }
+}
+
+export interface OursAdminOptions {
+  adminKey: string;
+  keys: OursDoorKeys;
+  now?: () => number;
+}
+
+/**
+ * Routes for the hosts and events that we run ourselves, labelled OURS. Making one needs the admin key;
+ * their door codes and arrived marks are served openly, because these events are for trying the product.
+ */
+export function registerOursAdmin(app: FastifyInstance, engine: Engine, options: OursAdminOptions): void {
+  const now = options.now ?? Date.now;
+
+  app.post("/api/admin/ours/hosts", async (req, reply) => {
+    if (req.headers["x-admin-key"] !== options.adminKey) return reply.code(401).send({ error: "NOT_YOUR_EVENT", message: "That is not allowed." });
+    const body = z.object({ id: z.string().min(1).max(60), name: z.string().min(1).max(80), currency: z.string().max(8).optional() }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: "BAD_REQUEST", message: "That request is not allowed." });
+    if (engine.store.host(body.data.id)) return reply.code(409).send({ error: "BAD_REQUEST", message: "That host already exists." });
+    const pub = options.keys.make(body.data.id);
+    engine.createHost({ id: body.data.id, name: body.data.name, currency: body.data.currency, doorPub: pub, ours: true });
+    return { id: body.data.id, doorPub: pub };
+  });
+
+  app.post("/api/admin/ours/hosts/:host/events", async (req, reply) => {
+    if (req.headers["x-admin-key"] !== options.adminKey) return reply.code(401).send({ error: "NOT_YOUR_EVENT", message: "That is not allowed." });
+    const { host } = req.params as { host: string };
+    const h = engine.store.host(host);
+    if (!h?.ours) return reply.code(404).send({ error: "BAD_REQUEST", message: "That request is not allowed." });
+    const body = z
+      .object({ id: z.string().min(1).max(60), title: z.string().min(1).max(120), place: z.string().max(200).default(""), start: z.number().int(), spots: z.number().int().min(1).max(500), deposit: z.number().int().min(1).max(100), graceMin: z.number().int().min(0).max(240), freeCancelH: z.number().int().min(0).max(240), lockWindowH: z.number().int().min(1).max(144).default(24), label: z.enum(["OURS", "JUDGE"]).default("OURS") })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: "BAD_REQUEST", message: "That request is not allowed." });
+    const ev = engine.createEvent({ id: body.data.id, host, title: body.data.title, place: body.data.place, start: body.data.start, spots: body.data.spots, deposit: body.data.deposit, grace_min: body.data.graceMin, free_cancel_h: body.data.freeCancelH, lock_window_h: body.data.lockWindowH, label: body.data.label });
+    return { id: ev.id, label: ev.label };
+  });
+
+  /** The door screen of an event we run: a fresh code every 30 seconds. */
+  app.get("/api/ours/events/:event/door", async (req, reply) => {
+    const { event } = req.params as { event: string };
+    const ev = engine.store.event(event);
+    const secret = ev ? options.keys.secret(ev.host) : undefined;
+    if (!ev || !secret) return reply.code(404).send({ error: "BAD_REQUEST", message: "That request is not allowed." });
+    return makeDoorPass(ev.id, now(), secret);
+  });
+
+  /** The "Arrived" tap for a guest of an event we run. */
+  app.post("/api/ours/rsvps/:rsvp/arrived", async (req, reply) => {
+    const r = engine.store.rsvp((req.params as { rsvp: string }).rsvp);
+    const ev = r ? engine.store.event(r.event) : undefined;
+    const secret = ev ? options.keys.secret(ev.host) : undefined;
+    if (!r || !ev || !secret) return reply.code(404).send({ error: "BAD_REQUEST", message: "That request is not allowed." });
+    try {
+      await engine.arrived(r.id, makeArrivedMark(ev.id, r.id, now(), secret));
+      return { ok: true, state: engine.store.rsvp(r.id)!.state, decision: engine.store.rsvp(r.id)!.pending_to };
+    } catch (e) {
+      return reply.code(409).send({ error: (e as { code?: string }).code ?? "BAD_REQUEST", message: (e as Error).message });
+    }
+  });
+}
