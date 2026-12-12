@@ -10,6 +10,9 @@ const schema = z.object({
   LSP_BISCUIT: z.string().min(10),
   FAUCET_KEY_FILE: z.string().min(1),
   FNN_TESTNET_CONFIG: z.string().default("/opt/showup/bin/config/testnet/config.yml"),
+  DATA_DIR: z.string().default("/opt/showup/data"),
+  /** Protects the saved wallet state of the wallets we run. */
+  DATA_PASSWORD: z.string().min(12),
   WEB_DIR: z.string().optional(),
   /** Test coins handed to a new wallet, in CKB. */
   FAUCET_AMOUNT_CKB: z.coerce.number().int().positive().default(600),

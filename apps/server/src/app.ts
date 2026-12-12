@@ -16,6 +16,12 @@ export interface Deps {
   chain(method: string, params: unknown[]): Promise<unknown>;
   sendTestCoins(lock: Script): Promise<{ txHash: string; amountCkb: number }>;
   lspStatus(): Promise<{ public_node_id: string }>;
+  /** A host we run, for the wallet check page. Absent when it is not set up. */
+  probeHost?: {
+    invoice(amountCkb: number): Promise<{ invoice: string; hash: string }>;
+    status(hash: string): Promise<string>;
+    release(hash: string): Promise<void>;
+  };
   now?: () => number;
 }
 
@@ -128,6 +134,35 @@ export function buildApp(deps: Deps): FastifyInstance {
     } catch {
       return refuse(reply, 502, "NODE_DOWN", "We could not send test coins. Try again in a minute.");
     }
+  });
+
+  const hash = z.object({ hash: z.string().regex(/^0x[0-9a-f]{64}$/) });
+  const probe = (reply: Parameters<typeof refuse>[0]) => {
+    if (deps.probeHost) return deps.probeHost;
+    refuse(reply, 503, "NODE_DOWN", "The test host is not ready yet. Try again in a minute.");
+    return undefined;
+  };
+  app.post("/api/probe/invoice", async (req, reply) => {
+    const host = probe(reply);
+    if (!host) return reply;
+    const body = z.object({ amountCkb: z.number().int().min(1).max(50) }).safeParse(req.body);
+    if (!body.success) return refuse(reply, 400, "BAD_AMOUNT", "That amount is not allowed.");
+    return host.invoice(body.data.amountCkb);
+  });
+  app.post("/api/probe/status", async (req, reply) => {
+    const host = probe(reply);
+    if (!host) return reply;
+    const body = hash.safeParse(req.body);
+    if (!body.success) return refuse(reply, 400, "BAD_HASH", "That deposit is not known.");
+    return { status: await host.status(body.data.hash) };
+  });
+  app.post("/api/probe/release", async (req, reply) => {
+    const host = probe(reply);
+    if (!host) return reply;
+    const body = hash.safeParse(req.body);
+    if (!body.success) return refuse(reply, 400, "BAD_HASH", "That deposit is not known.");
+    await host.release(body.data.hash);
+    return { ok: true };
   });
 
   if (deps.webDir && existsSync(deps.webDir)) {

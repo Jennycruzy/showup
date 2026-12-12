@@ -21,16 +21,16 @@ export class Faucet {
     this.signer = new ccc.SignerCkbPrivateKey(this.client, privateKey);
   }
 
-  send(lock: Script): Promise<{ txHash: string; amountCkb: number }> {
-    const next = this.queue.then(() => this.sendWithRetry(lock));
+  send(lock: Script, amountCkb = this.amountCkb): Promise<{ txHash: string; amountCkb: number }> {
+    const next = this.queue.then(() => this.sendWithRetry(lock, amountCkb));
     this.queue = next.catch(() => undefined);
     return next;
   }
 
-  private async sendWithRetry(lock: Script) {
+  private async sendWithRetry(lock: Script, amountCkb: number) {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await this.sendOnce(lock);
+        return await this.sendOnce(lock, amountCkb);
       } catch (error) {
         // A transaction made from cells another one just spent is made again from the new state.
         if (attempt >= 5 || !/RBF|Resolve|Dead|Duplicate/i.test(String(error))) throw error;
@@ -39,9 +39,9 @@ export class Faucet {
     }
   }
 
-  private async sendOnce(lock: Script) {
+  private async sendOnce(lock: Script, amountCkb: number) {
     const tx = ccc.Transaction.from({
-      outputs: [{ lock: { codeHash: lock.code_hash, hashType: lock.hash_type, args: lock.args }, capacity: BigInt(this.amountCkb) * CKB }],
+      outputs: [{ lock: { codeHash: lock.code_hash, hashType: lock.hash_type, args: lock.args }, capacity: BigInt(amountCkb) * CKB }],
       outputsData: ["0x"],
     });
     await tx.completeInputsByCapacity(this.signer);
@@ -49,6 +49,6 @@ export class Faucet {
     tx.cellDeps = [ccc.CellDep.from({ outPoint: { txHash: this.lockCellDep.txHash, index: this.lockCellDep.index }, depType: "depGroup" })];
     const signed = await this.signer.signOnlyTransaction(tx);
     const txHash = await this.client.sendTransactionNoCache(signed);
-    return { txHash, amountCkb: this.amountCkb };
+    return { txHash, amountCkb };
   }
 }

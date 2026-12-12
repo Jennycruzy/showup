@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { debugRegisterTenant } from "fiber-lsp-sdk";
 import { FiberRpc } from "@showup/fiber";
-import { rpcCall } from "@showup/wallet";
-import { loadTestnetNetwork, type LspNetwork } from "@showup/wallet/node";
-import { buildApp } from "./app.js";
+import { ccc } from "@ckb-ccc/core";
+import { CKB, rpcCall } from "@showup/wallet";
+import { Person, loadTestnetNetwork, type LspNetwork } from "@showup/wallet/node";
+import { buildApp, type Deps } from "./app.js";
 import { readConfig } from "./config.js";
 import { Faucet } from "./faucet.js";
 
@@ -35,6 +36,43 @@ const faucet = new Faucet(
   { txHash: net.funding.lockCellDep.out_point.tx_hash, index: Number(BigInt(net.funding.lockCellDep.out_point.index)) },
 );
 
+// A host we run ourselves, for the wallet check page. It is made in the background on first start.
+let probeHost: Deps["probeHost"];
+void (async () => {
+  const env = {
+    net: { label: "CKB testnet", fiberLsp: net.fiberLsp, funding: net.funding },
+    lspRpcUrl: config.LSP_RPC_URL,
+    operatorToken: config.LSP_BISCUIT,
+    dir: `${config.DATA_DIR}/people`,
+    password: config.DATA_PASSWORD,
+    async fund(lock: Parameters<Faucet["send"]>[0], amount: bigint) {
+      const sent = await faucet.send(lock, Number(amount / CKB));
+      for (let i = 0; i < 90; i++) {
+        const r = await rpcCall<{ tx_status: { status: string } } | null>(config.CKB_RPC_URL, "get_transaction", [sent.txHash]);
+        if (r?.tx_status.status === "committed") return;
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+      throw new Error("the test coins did not arrive");
+    },
+  };
+  const host = Person.exists(env, "probe-host") ? await Person.restore(env, "probe-host") : await Person.create(env, "probe-host", 300n);
+  probeHost = {
+    async invoice(amountCkb) {
+      const secret = `0x${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex")}`;
+      const hash = ccc.hashCkb(ccc.bytesFrom(secret)) as `0x${string}`;
+      const made = await host.client.createInvoice({ channelId: host.channelId, amount: BigInt(amountCkb) * CKB, paymentHash: hash, expirySeconds: 1800, finalTlcExpiryDeltaMs: 3 * 86_400_000 });
+      return { invoice: made.invoice, hash };
+    },
+    async status(hash) {
+      return (await host.client.getPayment({ paymentHash: hash as `0x${string}`, direction: "incoming" }))?.status ?? "Unknown";
+    },
+    async release(hash) {
+      await host.cancelInvoice(hash as `0x${string}`);
+    },
+  };
+  console.log("probe host ready");
+})().catch((e) => console.error("probe host failed:", String(e)));
+
 const app = buildApp({
   webDir: config.WEB_DIR,
   publicBaseUrl: config.PUBLIC_BASE_URL,
@@ -43,6 +81,9 @@ const app = buildApp({
   chain: (method, params) => rpcCall(config.CKB_RPC_URL, method, params),
   sendTestCoins: (lock) => faucet.send(lock),
   lspStatus: () => node.lspStatus(),
+  get probeHost() {
+    return probeHost;
+  },
 });
 
 await app.listen({ port: config.PORT, host: config.HOST });

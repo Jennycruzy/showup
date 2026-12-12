@@ -134,3 +134,34 @@ describe("test coins", () => {
     expect(codes[5]).toBe(429);
   });
 });
+
+describe("test host", () => {
+  const hash = `0x${"cd".repeat(32)}`;
+  const probeHost = {
+    async invoice() {
+      return { invoice: "fibt1...", hash };
+    },
+    async status() {
+      return "Received";
+    },
+    async release() {},
+  };
+
+  it("says it is not ready until the host exists", async () => {
+    const res = await buildApp(deps()).inject({ method: "POST", url: "/api/probe/invoice", payload: { amountCkb: 10 } });
+    expect(res.statusCode).toBe(503);
+  });
+
+  it("makes an invoice, reports its state and releases it", async () => {
+    const app = buildApp(deps({ probeHost }));
+    expect((await app.inject({ method: "POST", url: "/api/probe/invoice", payload: { amountCkb: 10 } })).json().hash).toBe(hash);
+    expect((await app.inject({ method: "POST", url: "/api/probe/status", payload: { hash } })).json().status).toBe("Received");
+    expect((await app.inject({ method: "POST", url: "/api/probe/release", payload: { hash } })).json().ok).toBe(true);
+  });
+
+  it("refuses big amounts and odd hashes", async () => {
+    const app = buildApp(deps({ probeHost }));
+    expect((await app.inject({ method: "POST", url: "/api/probe/invoice", payload: { amountCkb: 5000 } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: "/api/probe/release", payload: { hash: "nope" } })).statusCode).toBe(400);
+  });
+});

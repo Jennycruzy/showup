@@ -29,6 +29,8 @@ if [ ! -s /etc/showup/server.env ]; then
     echo "FAUCET_KEY_FILE=/opt/showup/keys/faucet.key"
     echo "WEB_DIR=/opt/showup/app/apps/web/dist"
     echo "DB_PATH=/opt/showup/data/showup.db"
+    echo "DATA_DIR=/opt/showup/data"
+    echo "DATA_PASSWORD=$(openssl rand -hex 24)"
   } > /etc/showup/server.env
 fi
 chown root:showup /etc/showup/server.env
