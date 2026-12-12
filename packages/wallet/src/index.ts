@@ -6,3 +6,4 @@ export * from "./network.js";
 export * from "./unlock.js";
 export * from "./session.js";
 export * from "./chainsecret.js";
+export * from "./spread.js";
