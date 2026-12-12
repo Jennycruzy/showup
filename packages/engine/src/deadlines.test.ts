@@ -64,3 +64,12 @@ describe("what the keeper does", () => {
   });
   it("still claims at the deadline itself", () => expect(keeperAction({ graceHasEnded: true, deadline: d, now: d })).toBe("claim"));
 });
+
+describe("a demo event's lock window", () => {
+  const demo: EventTimes = { ...e, lockClosesBeforeMin: 2 };
+  it("closes two minutes before the start", () => {
+    expect(lockClosesAt(demo)).toBe(demo.start - 2 * MINUTE);
+    expect(lockWindow(demo, 24, demo.start - 2 * MINUTE)).toBe("open");
+    expect(lockWindow(demo, 24, demo.start - 2 * MINUTE + 1)).toBe("closed");
+  });
+});

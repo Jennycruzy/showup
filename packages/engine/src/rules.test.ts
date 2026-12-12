@@ -122,3 +122,11 @@ describe("states", () => {
     expect(outcomeOf("locked")).toBeNull();
   });
 });
+
+describe("a demo event with a shorter door and lock window", () => {
+  const demo: EventTimes = { ...e, doorOpensBeforeMin: 5 };
+  it("opens the door five minutes before the start", () => {
+    expect(checkIn("locked", demo, demo.start - 5 * MINUTE - 1)).toEqual({ kind: "refuse", code: "NOT_TODAY" });
+    expect(checkIn("locked", demo, demo.start - 5 * MINUTE).kind).toBe("release");
+  });
+});

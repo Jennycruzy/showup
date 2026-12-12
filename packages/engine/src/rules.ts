@@ -26,6 +26,10 @@ export interface EventTimes {
   start: number;
   graceMin: number;
   freeCancelHours: number;
+  /** Minutes before the start that the door opens. Only demo events change the 3 hours. */
+  doorOpensBeforeMin?: number;
+  /** Minutes before the start that the lock window closes. Only demo events change the 4 hours. */
+  lockClosesBeforeMin?: number;
 }
 
 export const HOUR = 3_600_000;
@@ -56,7 +60,7 @@ function needLocked(state: RsvpState): Decision | null {
 export function checkIn(state: RsvpState, e: EventTimes, now: number): Decision {
   const wrong = needLocked(state);
   if (wrong) return wrong;
-  if (now < e.start - DOOR_OPENS_BEFORE_MS) return { kind: "refuse", code: "NOT_TODAY" };
+  if (now < e.start - (e.doorOpensBeforeMin === undefined ? DOOR_OPENS_BEFORE_MS : e.doorOpensBeforeMin * MINUTE)) return { kind: "refuse", code: "NOT_TODAY" };
   if (now > graceEnd(e)) return { kind: "refuse", code: "GRACE_OVER" };
   return { kind: "release", to: "released_checkin", reason: "checked in at the door" };
 }

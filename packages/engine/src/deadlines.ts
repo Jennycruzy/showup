@@ -24,7 +24,7 @@ export function lockOpensAt(e: EventTimes, lockWindowH: number): number {
 }
 
 export function lockClosesAt(e: EventTimes): number {
-  return e.start - LOCK_CLOSES_BEFORE_MS;
+  return e.start - (e.lockClosesBeforeMin === undefined ? LOCK_CLOSES_BEFORE_MS : e.lockClosesBeforeMin * MINUTE);
 }
 
 export type LockWindow = "too_early" | "open" | "closed";
