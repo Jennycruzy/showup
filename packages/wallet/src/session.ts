@@ -41,6 +41,7 @@ export async function lockDeposit(
 }
 
 type RefundClient = Pick<FiberLspClient, "approveRefund">;
+type RefundsClient = Pick<FiberLspClient, "approveRefunds">;
 
 /**
  * Takes a released deposit back: approves the refund and repeats until the payment record is finished.
@@ -67,5 +68,21 @@ export async function safely<T>(read: () => Promise<T>, fallback: T): Promise<T>
     return await read();
   } catch {
     return fallback;
+  }
+}
+
+/** The same for several released deposits at once: one pass over the wallet per round. */
+export async function finishRefunds(
+  client: RefundsClient,
+  paymentHashes: Hex[],
+  options: { intervalMs?: number; timeoutMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number } = {},
+): Promise<PaymentInfo[]> {
+  const { intervalMs = 1500, timeoutMs = 300_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now } = options;
+  const end = now() + timeoutMs;
+  for (;;) {
+    const infos = await client.approveRefunds({ paymentHashes });
+    if (infos.every((i) => i.complete)) return infos;
+    if (now() > end) throw new WalletError("REFUND_PENDING", "Released. It's back in your wallet as soon as this page finishes syncing.");
+    await sleep(intervalMs);
   }
 }

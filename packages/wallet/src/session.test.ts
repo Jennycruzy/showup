@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Hex, ParsedInvoice, PaymentInfo } from "fiber-lsp-sdk";
-import { WalletError, assertOneHop, finishRefund, lockDeposit, safely } from "./session.js";
+import { WalletError, assertOneHop, finishRefund, finishRefunds, lockDeposit, safely } from "./session.js";
 
 const lsp = "02" + "aa".repeat(32);
 const hash = `0x${"11".repeat(32)}` as Hex;
@@ -58,6 +58,16 @@ describe("taking a refund back", () => {
   it("says the refund is pending when it takes too long", async () => {
     let t = 0;
     await expect(finishRefund({ approveRefund: async () => info(false) }, hash, { timeoutMs: 100, sleep: async () => void (t += 60), now: () => t })).rejects.toMatchObject({ code: "REFUND_PENDING" });
+  });
+});
+
+describe("taking several refunds back", () => {
+  it("repeats until every record is finished", async () => {
+    const rounds = [[info(false), info(true)], [info(true), info(true)]];
+    const approveRefunds = vi.fn(async () => rounds.shift()!);
+    const done = await finishRefunds({ approveRefunds }, [hash, hash], { sleep: async () => {} });
+    expect(done.every((d) => d.complete)).toBe(true);
+    expect(approveRefunds).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ccc } from "@ckb-ccc/core";
 import type { Hex } from "fiber-lsp-sdk";
-import { CKB, finishRefund, rpcCall } from "@showup/wallet";
+import { CKB, finishRefunds, rpcCall } from "@showup/wallet";
 import { network, randomKey, until, withPeopleList, type Person } from "./lib.js";
 
 const GUESTS = Number(process.env.GUESTS ?? 5);
@@ -61,7 +61,7 @@ await withPeopleList(net, [...Array.from({ length: GUESTS }, (_, i) => `guest${i
   await until("host records finished", async () => (await host.client.listPayments()).every((p) => p.complete) || undefined, 900_000, 2000);
   note("host: every record finished", { paid: pay.length, released: give.length });
   for (const g of guests) {
-    for (const h of give.filter((x) => x.guest === g)) await finishRefund(g.client, h.hash, { timeoutMs: 300_000 });
+    await finishRefunds(g.client, give.filter((x) => x.guest === g).map((h) => h.hash), { timeoutMs: 600_000 });
   }
   await until("guest records finished", async () => (await Promise.all(guests.map((g) => g.client.listPayments()))).every((l) => l.every((p) => p.complete)) || undefined, 900_000, 2000);
   const succeeded = (await Promise.all(guests.map((g) => g.client.listPayments()))).flat().filter((p) => p.status === "Success").length;
