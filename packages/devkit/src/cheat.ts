@@ -62,8 +62,8 @@ async function asleep() {
   await guest.lsp.cleanup(guest.tenantId);
   note("asleep: guest wallet closed");
   await host.client.settleInvoice({ paymentHash: hash, preimage: secret });
-  const hostPaid = await until("host paid", async () => (await host.client.getPayment({ paymentHash: hash, direction: "incoming" }))?.status === "Paid", 60_000, 100);
-  note("asleep: host paid while the guest wallet was closed", { status: hostPaid.status });
+  await until("host paid", async () => (await host.client.getPayment({ paymentHash: hash, direction: "incoming" }))?.status === "Paid", 60_000, 100);
+  note("asleep: host paid while the guest wallet was closed");
   await sleep(5000);
   const woke = Date.now();
   guest.client = guest.lsp.createClient(guest.tenantId);
