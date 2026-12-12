@@ -40,8 +40,8 @@ export interface InitOutput {
     readonly rustsecp256k1_v0_10_0_context_destroy: (a: number) => void;
     readonly rustsecp256k1_v0_10_0_default_error_callback_fn: (a: number, b: number) => void;
     readonly rustsecp256k1_v0_10_0_default_illegal_callback_fn: (a: number, b: number) => void;
-    readonly wasm_bindgen_c2001ebd311e00d5___convert__closures_____invoke___wasm_bindgen_c2001ebd311e00d5___JsValue__core_9b3796e30d99ddb7___result__Result_____wasm_bindgen_c2001ebd311e00d5___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_c2001ebd311e00d5___convert__closures_____invoke___js_sys_50c6fd65d58b7899___Function_fn_wasm_bindgen_c2001ebd311e00d5___JsValue_____wasm_bindgen_c2001ebd311e00d5___sys__Undefined___js_sys_50c6fd65d58b7899___Function_fn_wasm_bindgen_c2001ebd311e00d5___JsValue_____wasm_bindgen_c2001ebd311e00d5___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen__convert__closures_____invoke__hdf59f002d03f62ce: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen__convert__closures_____invoke__h5970d08406da3b2d: (a: number, b: number, c: any, d: any) => void;
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
