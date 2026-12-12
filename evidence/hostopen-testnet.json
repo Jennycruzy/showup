@@ -1,0 +1,23 @@
+{
+  "locked": "locked",
+  "after_cancel": {
+    "state": "locked",
+    "decision": "released_cancel",
+    "refundWaiting": true,
+    "refundBy": 1797761912593
+  },
+  "after_20_s_closed": {
+    "state": "locked",
+    "refundWaiting": true
+  },
+  "public_page": "Refunds waiting on this host: 1 (oldest 0 h)",
+  "host_round": {
+    "invoices": 0,
+    "cancels": 0,
+    "settles": 0,
+    "waiting": []
+  },
+  "host_open_to_money_back_ms": 81621,
+  "cancel_to_money_back_ms": 104886,
+  "final_state": "locked"
+}

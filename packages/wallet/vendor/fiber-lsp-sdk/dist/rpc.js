@@ -13,7 +13,24 @@ export class RpcTransport {
         check(['http:', 'https:'].includes(u.protocol), 'INVALID_ARGUMENT', 'RPC URL must use HTTP(S)');
         check(!u.username && !u.password, 'INVALID_ARGUMENT', 'RPC URL must not contain credentials');
     }
+    /**
+     * A node that is busy can answer "rejected" to a good token (its check of the token ran out of time).
+     * A rejected call was not carried out, so it is asked again twice, a moment later, before the credential is called bad.
+     */
     async call(method, params, token, signal) {
+        for (let attempt = 0;; attempt++) {
+            try {
+                return await this.callOnce(method, params, token, signal);
+            }
+            catch (error) {
+                const rejected = error instanceof FiberLspError && error.code === 'AUTH';
+                if (!rejected || attempt >= 2 || signal?.aborted)
+                    throw error;
+                await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1) ** 2));
+            }
+        }
+    }
+    async callOnce(method, params, token, signal) {
         check(typeof token === 'string' && token.trim().length > 0 && !/[\r\n]/.test(token), 'INVALID_ARGUMENT', 'Access token must not be empty');
         const id = ++this.id;
         const controller = new AbortController();
