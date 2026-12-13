@@ -92,7 +92,9 @@ async function shareWatch(w: BrowserWallet, rsvpId: string, ev: Record<string, a
         note.innerHTML = `<span class="big">You came. +${ckb(p.sent + p.paid)}</span><br>That is your share of the no-shows' deposits.`;
         return;
       }
-      if (p.amount > 0) note.textContent = `Your share of the no-show money: ${ckb(p.amount)}. ${ckb(p.sent + p.paid)} has been sent so far; the rest is owed by the host.`;
+      const expected = v.payoutExpected as { amount: number } | null;
+      if (p.amount === 0 && expected) note.textContent = `Your share of the no-show money: about ${ckb(expected.amount)}. It is paid when the host's wallet opens.`;
+      else if (p.amount > 0) note.textContent = `Your share of the no-show money: ${ckb(p.amount)}. ${ckb(p.sent + p.paid)} has been sent so far; the rest is owed by the host.`;
       else if (Date.now() > ev.start + ev.graceMin * 60_000 + 20 * 60_000) {
         note.textContent = "No share this time.";
         return;

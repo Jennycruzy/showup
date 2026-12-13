@@ -168,6 +168,8 @@ async function guestList(event: string) {
       const { guests } = await api<{ guests: Guest[] }>(`/api/events/${encodeURIComponent(event)}/guests`, undefined, w.hostAuth(id));
       const sum = await api<Record<string, any>>(`/api/events/${encodeURIComponent(event)}/payouts`);
       const splitEl = document.getElementById("split");
+      const exp = sum.expected as { pool: number; attendees: number; each: number } | null;
+      if (splitEl && !sum.planned && exp) splitEl.innerHTML = `${exp.attendees} came; ${exp.pool} CKB from no-shows once your wallet has settled them, ${exp.each} CKB each.<br>Owed to guests: ${exp.each * exp.attendees} CKB · Paid: 0`;
       if (splitEl && sum.planned) splitEl.innerHTML = `${sum.attendees} came; ${sum.pool} CKB from no-shows, ${sum.each} CKB each.<br>Owed to guests: ${sum.owed} CKB · Sent: ${sum.sent} CKB · Paid: ${sum.paid} CKB`;
       const el = document.getElementById("list");
       if (!el) return;
