@@ -302,7 +302,8 @@ export async function withPeople<T extends string>(net: Network, names: readonly
 
 /** The same, for a number of people that is not known when the code is written. */
 export async function withPeopleList(net: Network, names: readonly string[], run: (people: Person[]) => Promise<void>): Promise<void> {
-  const made = await Promise.all(names.map((name) => newPerson(net, name)));
+  // Opened a few seconds apart: two channels opening at the very same moment can collide at the node.
+  const made = await Promise.all(names.map(async (name, i) => (await sleep(i * 4000), newPerson(net, name))));
   try {
     await run(made);
   } finally {
