@@ -6,6 +6,8 @@ export interface JanitorOptions {
   /** Start putting wallets to sleep when this many are awake. The node's own limit is 64. */
   threshold?: number;
   log?: (text: string) => void;
+  /** Wallets that stay awake whatever happens: the hosts' wallets our own server is working with. */
+  keep?: () => ReadonlySet<string>;
 }
 
 interface Tenant {
@@ -30,9 +32,10 @@ export async function sleepIdleWallets(options: JanitorOptions): Promise<Janitor
   const awake = Number(BigInt(status.active_tenants));
   if (awake < threshold) return { awake, asked: 0, slept: 0 };
   const list = await options.rpc.call<{ tenants: Tenant[] }>("lsp_list_tenants", {}, { retry: true });
+  const keep = options.keep?.() ?? new Set<string>();
   let asked = 0;
   let slept = 0;
-  for (const t of list.tenants.filter((x) => x.runtime_status === "active")) {
+  for (const t of list.tenants.filter((x) => x.runtime_status === "active" && !keep.has(x.tenant_id))) {
     asked++;
     try {
       await options.rpc.call("lsp_evict_tenant", { tenant_id: t.tenant_id });

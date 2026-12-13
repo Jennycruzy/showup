@@ -49,6 +49,7 @@ const faucet = new Faucet(
 
 // A host we run ourselves, for the wallet check page. It is made in the background on first start.
 let probeHost: Deps["probeHost"];
+const keepAwake = new Set<string>();
 void (async () => {
   const env = {
     net: { label: "CKB testnet", fiberLsp: net.fiberLsp, funding: net.funding },
@@ -78,6 +79,7 @@ void (async () => {
     }
   };
   const host = await made();
+  keepAwake.add(host.tenantId);
   probeHost = {
     async invoice(amountCkb) {
       const secret = `0x${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex")}`;
@@ -152,7 +154,7 @@ const keeper = startKeeper(engine, {
     appendFileSync(alertLog, `${line}\n`);
   },
 });
-const janitor = setInterval(() => void sleepIdleWallets({ rpc: node, threshold: 52, log: (t) => console.log(t) }).catch((e) => console.error("janitor:", String(e))), 30_000);
+const janitor = setInterval(() => void sleepIdleWallets({ rpc: node, threshold: 52, keep: () => new Set([...keepAwake, ...oursHosts.tenantIds()]), log: (t) => console.log(t) }).catch((e) => console.error("janitor:", String(e))), 30_000);
 let closing: Promise<void> | undefined;
 const shutDown = () => {
   closing ??= (async () => {

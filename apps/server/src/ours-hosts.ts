@@ -9,6 +9,8 @@ export interface OursWallet {
   /** Cancels at the LSP and lets the wallet's own signer approve the removal. */
   cancel(hash: string): Promise<void>;
   rpc(): FiberRpc;
+  /** The wallet's tenant at the network service. */
+  tenantId: string;
 }
 
 export function walletFromPerson(person: Person, lspRpcUrl: string): OursWallet {
@@ -26,6 +28,7 @@ export function walletFromPerson(person: Person, lspRpcUrl: string): OursWallet 
       await person.client.getPayment({ paymentHash: hash as `0x${string}`, direction: "incoming" }).catch(() => undefined);
     },
     rpc: () => new FiberRpc({ url: lspRpcUrl, token: person.token }),
+    tenantId: person.tenantId,
   };
 }
 
@@ -52,6 +55,11 @@ export class OursHosts {
 
   async makeInvoice(hostId: string, hash: string, amountCkb: number, finalDeltaMs: number): Promise<string> {
     return (await this.wallet(hostId)).makeInvoice(hash, amountCkb, finalDeltaMs);
+  }
+
+  /** The wallets of our hosts that are open now: the network service must not put these to sleep while we work with them. */
+  tenantIds(): Set<string> {
+    return new Set([...this.ready.values()].map((w) => w.tenantId));
   }
 
   /** The access client for a host we run, for reading its invoices. Undefined for any other host. */

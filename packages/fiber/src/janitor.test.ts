@@ -32,6 +32,13 @@ describe("putting idle wallets to sleep", () => {
     expect(await sleepIdleWallets({ rpc: n.rpc, threshold: 48 })).toEqual({ awake: 50, asked: 50, slept: 50 });
     expect(n.evicted).not.toContain("cold");
   });
+  it("never touches a wallet it was told to keep awake", async () => {
+    const n = node(50, new Set());
+    const r = await sleepIdleWallets({ rpc: n.rpc, threshold: 48, keep: () => new Set(["t1", "t2"]) });
+    expect(r).toEqual({ awake: 50, asked: 48, slept: 48 });
+    expect(n.evicted).not.toContain("t1");
+    expect(n.evicted).not.toContain("t2");
+  });
   it("leaves a busy wallet awake and goes on with the rest", async () => {
     const n = node(50, new Set(["t3", "t7"]));
     const r = await sleepIdleWallets({ rpc: n.rpc, threshold: 48 });
