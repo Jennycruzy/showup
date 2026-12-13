@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SHOWUP</title>
+  <style>
+    :root {
+      --bg: #fbfbf9; --ink: #16181d; --soft: #5b616e; --line: #dcdfe5; --card: #ffffff;
+      --brand: #1f5eff; --brand-ink: #ffffff; --locked: #b86b00; --released: #0b7d4b; --paid: #5b3fd1; --bad: #b3261e;
+      --radius: 14px; --step: 8px; color-scheme: light dark;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #101216; --ink: #eef0f4; --soft: #9aa1ae; --line: #2a2f39; --card: #181b21; --brand: #6c93ff; --brand-ink: #0a0e1a; --locked: #f0a93c; --released: #4cd38b; --paid: #a591ff; --bad: #ff8a80; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.45; }
+    main { max-width: 520px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 1.5rem; margin: 8px 0 4px; line-height: 1.2; }
+    h2 { font-size: 1.05rem; margin: 20px 0 6px; }
+    p { margin: 6px 0 12px; }
+    .soft { color: var(--soft); }
+    .badge { display: inline-block; font-size: .75rem; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); margin-right: 6px; }
+    .badge.net { background: #ffcf4a; color: #231a00; border-color: transparent; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 12px 0; }
+    .big { font-size: 1.6rem; font-weight: 650; margin: 0; }
+    .state-locked .big { color: var(--locked); }
+    .state-released .big { color: var(--released); }
+    .state-paid .big { color: var(--paid); }
+    button, .button { font: inherit; display: inline-block; width: 100%; padding: 14px; margin: 6px 0; border-radius: var(--radius); border: 1px solid var(--line); background: transparent; color: var(--ink); text-align: center; text-decoration: none; cursor: pointer; }
+    button.primary { background: var(--brand); color: var(--brand-ink); border-color: transparent; font-weight: 600; }
+    button:disabled { opacity: .5; cursor: default; }
+    input { font: inherit; width: 100%; padding: 14px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card); color: var(--ink); margin: 6px 0; }
+    input.pin { letter-spacing: .5em; text-align: center; font-size: 1.4rem; }
+    ul.rule { padding-left: 18px; margin: 6px 0; }
+    .err { color: var(--bad); }
+    .qr svg { width: 100%; height: auto; max-width: 340px; display: block; margin: 8px auto; background: #fff; padding: 10px; border-radius: var(--radius); }
+    .bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+    .bar > div { height: 100%; background: var(--brand); transition: width .25s linear; }
+    @media (prefers-reduced-motion: reduce) { .bar > div { transition: none; } }
+    video { width: 100%; border-radius: var(--radius); }
+  </style>
+</head>
+<body>
+  <main id="root"><p class="soft">Loading…</p></main>
+  <script type="module" src="./app.ts"></script>
+  <noscript><main><h1>SHOWUP</h1><p>This page needs JavaScript to open your wallet.</p></main></noscript>
+</body>
+</html>

@@ -13,6 +13,7 @@ export default defineConfig({
       input: {
         index: resolve(import.meta.dirname, "src/index.html"),
         probe: resolve(import.meta.dirname, "src/probe/index.html"),
+        app: resolve(import.meta.dirname, "src/app/index.html"),
       },
     },
   },
