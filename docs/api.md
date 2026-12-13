@@ -41,6 +41,36 @@ A host signs each call with the door key made in the host's browser. The header 
 | `POST /api/rsvps/{rsvp}/arrived` `{mark}` | Marks a guest arrived |
 | `POST /api/rsvps/{rsvp}/waive` | Waives a deposit |
 | `POST /api/events/{event}/cancel` | Cancels the event: every deposit is released |
-| `GET /api/hosts/{host}/public` | The public page: refunds waiting on this host and for how long |
+| `GET /api/events/{event}/guests` | The guest list: who holds a spot, who is locked, released or paid |
+| `GET /api/hosts/{host}/public` | The public page: refunds waiting on this host, deposits taken after release, and the share of no-show money paid |
 
 A host's wallet runs its tasks when it opens and every 15 seconds while it stays open. Order matters: it settles or cancels a deposit only after it has taken the guest's transfer.
+
+## No-show money
+
+The event setting `noShowTo` is `half` (default: half to the guests who came, half to the host), `came` or `me`. It is set when the event is made.
+
+| Call | What it does |
+|---|---|
+| `POST /api/rsvps/{rsvp}/payout-invoices` `{invoices:[{amount,invoice,hash}]}` | A guest who came hands over ready-made small invoices (sizes 1, 5, 25, 125 CKB, up to four of each), so the share can be paid even while the phone is off |
+| `GET /api/events/{event}/payouts` | How the money is shared: pool, people who came, each share, owed, sent and paid |
+| `GET /api/hosts/{host}/tasks` | Also lists `payouts`: the small payments this host's wallet still has to send |
+| `POST /api/hosts/{host}/payouts/done` `{id}` | The host's wallet says it sent one |
+
+The host's wallet checks that an invoice asks for exactly the amount owed before it pays it.
+
+## Release receipts and the cheat check
+
+Every release (check-in, Arrived, Waive, cancel, event cancelled) is signed by the engine; the signed notice is in `GET /api/rsvps/{rsvp}` under `notices`. The guest's wallet checks the signature against `/.well-known/showup-engine.json` and keeps the receipt for 30 days. If a released deposit is ever settled anyway, the wallet shows "This deposit was taken after it was released" and one button publishes the proof.
+
+| Call | What it does |
+|---|---|
+| `POST /api/public/proofs` `{receipt, preimage}` | Publishes a receipt with the secret. Refused unless the receipt carries our signature, the secret hashes to the deposit's payment hash, and the deposit is ours |
+| `GET /api/hosts/{host}/proofs` | Every published proof for a host, with the secret, so anyone can check them |
+
+## Test wallets for judges
+
+| Call | What it does |
+|---|---|
+| `GET /api/judge/status` | How many ready test wallets there are |
+| `POST /api/judge/take` | Hands one test wallet to the caller's browser, once; our server removes it in the same request. At most ten a hour per connection |
