@@ -251,9 +251,9 @@ const PROOF_HOST = "proof-host";
 if (!store.host(PROOF_HOST)) engine.createHost({ id: PROOF_HOST, name: "Proof host", doorPub: oursKeys.make(PROOF_HOST), ours: true });
 const proofPayers: ProofPayer[] = [];
 const proofRunsFile = `${config.DATA_DIR}/evidence/proof-runs.json`;
+// Made in the background: the guest wallets that pay (the ones already made come back at once), and the host's receiving wallets
+// (a run of 50 needs seven, a scripted run of 300 needs thirty-eight). The two lines of work go side by side.
 void (async () => {
-  // Made in the background, one at a time: the host's receiving wallets (a run of 50 needs seven), then the guest wallets.
-  for (let idx = 0; idx < Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE); idx++) await oursHosts.wallet(PROOF_HOST, idx).catch((e) => console.error("proof host wallet:", String(e).slice(0, 120)));
   for (let k = 0; k < config.PROOF_WALLETS; k++) {
     try {
       const name = `proof-guest-${k}`;
@@ -267,7 +267,11 @@ void (async () => {
       console.error("a proof guest wallet could not be made:", String(e).slice(0, 120));
     }
   }
-  console.log(`proof wallets ready: ${proofPayers.length}`);
+  console.log(`proof guest wallets ready: ${proofPayers.length}`);
+})();
+void (async () => {
+  for (let idx = 0; idx < Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE); idx++) await oursHosts.wallet(PROOF_HOST, idx).catch((e) => console.error("proof host wallet:", String(e).slice(0, 120)));
+  console.log("proof host wallets ready");
 })();
 const proofRunner = new ProofRunner({
   engine,
