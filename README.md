@@ -25,9 +25,9 @@ Measured on the CKB test network, three guests in a row, host wallet and guest w
 
 | Step | Time |
 |---|---|
-| The check-in is answered with the decision and a signed notice | 0.0 s to 0.5 s |
-| The deposit shows "Released" | 2.4 s to 5.5 s (middle: 2.5 s) |
-| The money is back in the guest's wallet | 3.1 s to 6.1 s (middle: 3.3 s) |
+| The check-in is answered with the decision and a signed notice | 0.0 s to 0.1 s |
+| The deposit shows "Released" | 1.2 s to 1.3 s (middle: 1.2 s) |
+| The money is back in the guest's wallet | 1.1 s to 1.7 s (middle: 1.4 s) |
 
 A lock on the test network, one guest wallet and a host wallet, by how many deposits the host wallet has already held:
 

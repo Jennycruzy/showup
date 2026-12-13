@@ -1,26 +1,50 @@
 [
   {
     "guest": "door-1",
-    "answered_ms": 480,
+    "answered_ms": 66,
     "decision": "released_checkin",
-    "released_state_ms": 5516,
-    "guest_wallet_ms": 549,
-    "total_ms": 6065
+    "released_state_ms": 1246,
+    "guest_wallet_ms": 1183,
+    "total_ms": 1148,
+    "steps": {
+      "cancelled": true,
+      "ms": {
+        "cancelAtLsp": 6,
+        "hostWallet": 0,
+        "confirm": 0
+      }
+    }
   },
   {
     "guest": "door-2",
-    "answered_ms": 42,
+    "answered_ms": 43,
     "decision": "released_checkin",
-    "released_state_ms": 2507,
-    "guest_wallet_ms": 576,
-    "total_ms": 3083
+    "released_state_ms": 1212,
+    "guest_wallet_ms": 1357,
+    "total_ms": 1350,
+    "steps": {
+      "cancelled": true,
+      "ms": {
+        "cancelAtLsp": 14,
+        "hostWallet": 0,
+        "confirm": 0
+      }
+    }
   },
   {
     "guest": "door-3",
-    "answered_ms": 67,
+    "answered_ms": 87,
     "decision": "released_checkin",
-    "released_state_ms": 2356,
-    "guest_wallet_ms": 907,
-    "total_ms": 3263
+    "released_state_ms": 1324,
+    "guest_wallet_ms": 1576,
+    "total_ms": 1658,
+    "steps": {
+      "cancelled": true,
+      "ms": {
+        "cancelAtLsp": 10,
+        "hostWallet": 0,
+        "confirm": 0
+      }
+    }
   }
 ]
