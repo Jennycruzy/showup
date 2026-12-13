@@ -86,12 +86,12 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
     const { host } = req.params as { host: string };
     if (!hostGuard(req, reply, host)) return reply;
     const body = z
-      .object({ id: id.optional(), title: z.string().min(1).max(120), place: z.string().max(200).default(""), start: z.number().int(), spots: z.number().int().min(1).max(500), deposit: z.number().int().min(1), graceMin: z.number().int().min(0).max(240), freeCancelH: z.number().int().min(0).max(240), lockWindowH: z.number().int().min(1).max(144).default(24) })
+      .object({ id: id.optional(), title: z.string().min(1).max(120), place: z.string().max(200).default(""), start: z.number().int(), spots: z.number().int().min(1).max(500), deposit: z.number().int().min(1), graceMin: z.number().int().min(0).max(240), freeCancelH: z.number().int().min(0).max(240), lockWindowH: z.number().int().min(1).max(144).default(24), lockCloseMin: z.number().int().min(1).max(240).optional(), doorOpenMin: z.number().int().min(0).max(180).optional() })
       .safeParse(req.body);
     if (!body.success) return fail(reply, new EngineError("BAD_REQUEST"));
     const h = engine.store.host(host)!;
     try {
-      const ev = engine.createEvent({ id: body.data.id, host, title: body.data.title, place: body.data.place, start: body.data.start, spots: body.data.spots, deposit: body.data.deposit, grace_min: body.data.graceMin, free_cancel_h: body.data.freeCancelH, lock_window_h: body.data.lockWindowH, label: h.ours ? "OURS" : "PUBLIC" });
+      const ev = engine.createEvent({ id: body.data.id, host, title: body.data.title, place: body.data.place, start: body.data.start, spots: body.data.spots, deposit: body.data.deposit, grace_min: body.data.graceMin, free_cancel_h: body.data.freeCancelH, lock_window_h: body.data.lockWindowH, lock_close_min: body.data.lockCloseMin, door_open_min: body.data.doorOpenMin, label: h.ours ? "OURS" : "PUBLIC" });
       return { id: ev.id, label: ev.label };
     } catch (e) {
       return fail(reply, e);
@@ -128,13 +128,33 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
     const h = engine.store.host(host);
     if (!h) return fail(reply, new EngineError("BAD_REQUEST"));
     const w = engine.waitingOnHost(host);
-    return { id: h.id, name: h.name, doorPub: h.door_pub, ours: !!h.ours, refundsWaiting: w, sentence: w.count > 0 ? `Refunds waiting on this host: ${w.count} (oldest ${w.oldestHours} h)` : "Refunds waiting on this host: 0" };
+    const taken = engine.store.proofsOf(host).length;
+    return { id: h.id, name: h.name, doorPub: h.door_pub, ours: !!h.ours, refundsWaiting: w, takenAfterRelease: taken, sentence: w.count > 0 ? `Refunds waiting on this host: ${w.count} (oldest ${w.oldestHours} h)` : "Refunds waiting on this host: 0" };
+  });
+
+  /** The host's guest list: who holds a spot, who is locked, who was released or paid. Only the host who owns the event may read it. */
+  app.get("/api/events/:event/guests", async (req, reply) => {
+    const { event } = req.params as { event: string };
+    const ev = engine.store.event(event);
+    if (!ev) return fail(reply, new EngineError("BAD_REQUEST"));
+    if (!hostGuard(req, reply, ev.host)) return reply;
+    const guests = engine.store.rsvpsOf(event).map((r) => ({
+      id: r.id,
+      label: r.label,
+      state: r.state,
+      decision: r.pending_to,
+      refundWaiting: r.state === "locked" && !!r.pending_to?.startsWith("released"),
+      lockedAt: r.locked_at,
+      waitlistPos: r.waitlist_pos,
+    }));
+    return { event, guests, count: guests.length, network: "CKB testnet" };
   });
 
   app.post("/api/events/:event/cancel", async (req, reply) => {
     const { event } = req.params as { event: string };
     const ev = engine.store.event(event);
-    if (!ev || !hostGuard(req, reply, ev.host)) return reply;
+    if (!ev) return fail(reply, new EngineError("BAD_REQUEST"));
+    if (!hostGuard(req, reply, ev.host)) return reply;
     return { released: await engine.cancelEvent(event).catch((e) => fail(reply, e)) };
   });
 

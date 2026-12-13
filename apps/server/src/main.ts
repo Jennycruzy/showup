@@ -14,6 +14,7 @@ import { startKeeper } from "./engine/keeper.js";
 import { LspPorts } from "./engine/lsp-ports.js";
 import { Store } from "./engine/store.js";
 import { openToken, registerEngineRoutes } from "./engine-routes.js";
+import { registerProofRoutes } from "./proofs.js";
 import { OursHosts, walletFromPerson } from "./ours-hosts.js";
 import { OursDoorKeys, registerOursAdmin } from "./ours-admin.js";
 import { readConfig } from "./config.js";
@@ -183,6 +184,7 @@ const app = buildApp({
   },
 });
 
+registerProofRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY));
 registerEngineRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY), Date.now, {
   makeOursInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs),
   sealKey: config.ENGINE_SECRET_KEY,

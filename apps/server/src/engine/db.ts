@@ -67,6 +67,15 @@ create table if not exists notices (
   body_json text not null,
   at integer not null
 );
+create table if not exists proofs (
+  hash text primary key,
+  rsvp text not null references rsvps(id),
+  event text not null,
+  host text not null,
+  receipt_json text not null,
+  preimage text not null,
+  created integer not null
+);
 create table if not exists host_tasks (
   id integer primary key autoincrement,
   host text not null references hosts(id),

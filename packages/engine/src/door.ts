@@ -15,8 +15,8 @@ export interface DoorPass {
   sig: string;
 }
 
-const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
-const fromHex = (text: string) => Uint8Array.from(Buffer.from(text.replace(/^0x/, ""), "hex"));
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+const fromHex = (text: string) => Uint8Array.from(text.replace(/^0x/, "").match(/../g) ?? [], (h) => parseInt(h, 16));
 const text = (pass: Pick<DoorPass, "event" | "t">) => new TextEncoder().encode(JSON.stringify(["showup-door-1", pass.event, pass.t]));
 
 /** The host's browser makes the code with the host's own door key. The key never goes to our server. */

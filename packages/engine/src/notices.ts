@@ -19,8 +19,8 @@ export interface Notice extends NoticeBody {
   sig: string;
 }
 
-const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
-const fromHex = (text: string) => Uint8Array.from(Buffer.from(text.replace(/^0x/, ""), "hex"));
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+const fromHex = (text: string) => Uint8Array.from(text.replace(/^0x/, "").match(/../g) ?? [], (h) => parseInt(h, 16));
 
 /** The exact bytes that are signed. Fixed order, no spaces, so any program can rebuild them. */
 export function noticeText(body: NoticeBody): string {

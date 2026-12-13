@@ -153,6 +153,15 @@ export class Store {
     return (this.db.prepare("select kind, body_json, at from notices where rsvp = ? order by id").all(rsvp) as unknown as { kind: string; body_json: string; at: number }[]).map((n) => ({ kind: n.kind, body: JSON.parse(n.body_json), at: n.at }));
   }
 
+  /** A published proof that a deposit was taken after it was released. One per deposit. */
+  addProof(row: { hash: string; rsvp: string; event: string; host: string; receipt: unknown; preimage: string }, at: number): boolean {
+    return this.db.prepare("insert or ignore into proofs (hash, rsvp, event, host, receipt_json, preimage, created) values (?,?,?,?,?,?,?)").run(row.hash, row.rsvp, row.event, row.host, JSON.stringify(row.receipt), row.preimage, at).changes > 0;
+  }
+
+  proofsOf(host: string): { hash: string; rsvp: string; event: string; receipt: unknown; preimage: string; created: number }[] {
+    return (this.db.prepare("select hash, rsvp, event, receipt_json, preimage, created from proofs where host = ? order by created").all(host) as unknown as { hash: string; rsvp: string; event: string; receipt_json: string; preimage: string; created: number }[]).map((p) => ({ hash: p.hash, rsvp: p.rsvp, event: p.event, receipt: JSON.parse(p.receipt_json), preimage: p.preimage, created: p.created }));
+  }
+
   addTask(host: string, rsvp: string, kind: "invoice" | "cancel" | "settle", at: number): void {
     this.db.prepare("insert or ignore into host_tasks (host, rsvp, kind, created) values (?,?,?,?)").run(host, rsvp, kind, at);
   }

@@ -43,6 +43,14 @@ describe("hosts and events", () => {
     expect(body.rule).toEqual(RULE_TEXT);
   });
 
+  it("lets the host set when the lock window closes and the door opens", async () => {
+    const s = await setup();
+    const made = await post(s, "/api/hosts/h1/events", { id: "e2", title: "Soon", start: START, spots: 2, deposit: 5, graceMin: 10, freeCancelH: 0, lockCloseMin: 5, doorOpenMin: 60 }, s.auth());
+    expect(made.statusCode).toBe(200);
+    expect(s.engine.store.event("e2")).toMatchObject({ lock_close_min: 5, door_open_min: 60 });
+    expect((await post(s, "/api/hosts/h1/events", { title: "x", start: START, spots: 2, deposit: 5, graceMin: 10, freeCancelH: 0, lockCloseMin: 999 }, s.auth())).statusCode).toBe(400);
+  });
+
   it("refuses a bad event body", async () => {
     const s = await setup();
     expect((await post(s, "/api/hosts/h1/events", { title: "", start: 1 }, s.auth())).statusCode).toBe(400);
@@ -51,6 +59,23 @@ describe("hosts and events", () => {
   it("publishes the engine's signing key", async () => {
     const s = await setup();
     expect((await s.app.inject({ url: "/.well-known/showup-engine.json" })).json()).toMatchObject({ publicKey: sign.publicKey, algorithm: "ed25519" });
+  });
+});
+
+describe("the host's guest list", () => {
+  it("shows every spot to the host who owns the event, and to nobody else", async () => {
+    const s = await setup();
+    await post(s, "/api/events/e1/rsvp", { guestRef: "g1", label: "OURS" });
+    await post(s, "/api/events/e1/rsvp", { guestRef: "g2" });
+    const list = (await s.app.inject({ url: "/api/events/e1/guests", headers: s.auth() })).json();
+    expect(list.count).toBe(2);
+    expect(list.guests.map((g: { label: string }) => g.label).sort()).toEqual(["OURS", "PUBLIC"]);
+    expect(list.guests[0]).toMatchObject({ state: "booked", refundWaiting: false });
+    expect((await s.app.inject({ url: "/api/events/e1/guests" })).statusCode).toBe(401);
+    const other = { "x-host-auth": makeHostAuth("h1", s.clock.now, newSigningKey().secretKey) };
+    expect((await s.app.inject({ url: "/api/events/e1/guests", headers: other })).statusCode).toBe(401);
+    expect((await s.app.inject({ url: "/api/events/nope/guests", headers: s.auth() })).statusCode).toBe(400);
+    expect((await post(s, "/api/events/nope/cancel", {}, s.auth())).statusCode).toBe(400);
   });
 });
 

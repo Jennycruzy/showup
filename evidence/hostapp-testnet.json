@@ -1,0 +1,13 @@
+{
+  "label": "PUBLIC (made through the public host screens by our test run)",
+  "event made, host wallet open": 178.5,
+  "event": "2639b677-bf69-4a41-b549-b64606fc9378",
+  "door code on screen": 181.9,
+  "guest 1 locked": 274.1,
+  "host sees guest 1 locked": 274.9,
+  "guest1_pin_to_money_back_s": 6,
+  "guest 1 released with the door code": 281.2,
+  "guest 2 locked": 356.8,
+  "arrived_tap_to_released_page_s": 1.3,
+  "guest 2 released after Arrived": 359.4
+}
