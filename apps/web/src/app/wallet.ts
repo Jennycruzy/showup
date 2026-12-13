@@ -338,6 +338,20 @@ export class BrowserWallet {
     return arrived.reduce((sum, a) => sum + a.ckb, 0);
   }
 
+  /** Closes the wallet's channel: what is in it goes back on the chain. Only when no deposit is locked. */
+  async closeChannel(): Promise<void> {
+    const { client } = this.open_;
+    const channel = (await client.listChannels()).find(usable);
+    if (!channel?.channelId) throw new Error("This wallet has no open channel.");
+    await client.closeChannel(channel.channelId);
+  }
+
+  /** Every payment this wallet has made or taken, newest first, for the wallet page. */
+  async history(): Promise<{ hash: string; direction: string; status: string; ckb: number }[]> {
+    const { client } = this.open_;
+    return (await client.listPayments()).map((p) => ({ hash: String(p.paymentHash), direction: p.direction, status: p.status, ckb: Number(p.amount / CKB) }));
+  }
+
   async channelBalanceCkb(): Promise<number | null> {
     const c = (await this.session?.client.listChannels())?.find(usable);
     return c?.localBalance === undefined ? null : Number(c.localBalance / CKB);

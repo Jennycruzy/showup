@@ -12,6 +12,7 @@ describe("addresses", () => {
     expect(parseRoute("/h/host-1/record")).toEqual({ page: "record", host: "host-1" });
     expect(parseRoute("/real")).toEqual({ page: "real" });
     expect(parseRoute("/proof")).toEqual({ page: "proof" });
+    expect(parseRoute("/app/wallet")).toEqual({ page: "wallet" });
     expect(parseRoute("/try")).toEqual({ page: "try" });
     expect(parseRoute("/app/try")).toEqual({ page: "try" });
     expect(parseRoute("/app/host/new")).toEqual({ page: "hostnew" });

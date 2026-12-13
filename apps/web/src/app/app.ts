@@ -3,6 +3,7 @@ import { api } from "./api.js";
 import { renderHost } from "./host.js";
 import { proofPage } from "./proof.js";
 import { realPage } from "./real.js";
+import { walletPage } from "./walletpage.js";
 import { recordPage } from "./record.js";
 import { currentGeneration, esc, lap, failure, go, header, needWallet, nextGeneration, root, setRenderer, show, sleep, store, wallets } from "./shell.js";
 import type { BrowserWallet } from "./wallet.js";
@@ -123,7 +124,8 @@ async function lockPage(rsvpId: string) {
       <p class="soft">${ckb(ev.deposit)} · ${esc(clock(ev.start))}</p></div>
       ${view.state === "locked" && !view.decision ? `<a class="button primary" data-go href="/app/here/${encodeURIComponent(r.event)}">I'm at the door</a>
       ${view.refundBy ? `<p class="soft">If nobody decides, it comes back on its own by ${esc(clock(view.refundBy))}.</p>` : ""}
-      <button id="cal">Add a refund reminder to my calendar</button>` : ""}`);
+      <button id="cal">Add a refund reminder to my calendar</button>` : ""}
+      <p class="soft"><a data-go href="/app/wallet">Your wallet</a></p>`);
     document.getElementById("cal")?.addEventListener("click", () => {
       const file = refundReminder({ title: ev.title, graceEnd: view.graceEnd, link: `${location.origin}/app/lock/${rsvpId}`, uid: rsvpId });
       const a = document.createElement("a");
@@ -386,6 +388,7 @@ async function render() {
     else if (route.page === "record") await recordPage(route.host);
     else if (route.page === "proof") await proofPage();
     else if (route.page === "real") await realPage();
+    else if (route.page === "wallet") await walletPage();
     else show(`${header()}<h1>SHOWUP</h1><p>RSVP deposits on Fiber. Open an event link to hold a spot.</p>`);
   } catch (error) {
     show(`${header()}<h1>SHOWUP</h1><div class="card"><p class="err">${esc(failure(error))}</p></div>`);
