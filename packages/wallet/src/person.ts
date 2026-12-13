@@ -8,6 +8,7 @@ import type { FiberLspClient, Hex, Script } from "fiber-lsp-sdk";
 import { chainProvider } from "./chain.js";
 import { CKB, lockForKey, privateKeyFundingWallet, type FundingConfig } from "./funding.js";
 import type { LspNetworkSettings } from "./network.js";
+import { WALLET_POLLING } from "./polling.js";
 import { rpcCall } from "./rpc.js";
 import { registrationThrough } from "./tenant.js";
 
@@ -67,8 +68,7 @@ export class Person {
       storage,
       chain: chainProvider(env.net.funding.ckbRpcUrl, { cache: true }),
       onConfirm: () => true,
-      pollIntervalMs: 700,
-      webSocketPollIntervalMs: 5000,
+      ...WALLET_POLLING,
     });
     const registration = registrationThrough({ rpcUrl: env.lspRpcUrl, operatorToken: env.operatorToken, onRegistered: (r) => onToken(r.access_token) });
     return { lsp, registration };
