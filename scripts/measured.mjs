@@ -10,6 +10,7 @@ const growth = JSON.parse(readFileSync(join(root, "evidence", "wallet-growth.jso
 const app = JSON.parse(readFileSync(join(root, "evidence", "guestapp-testnet.json"), "utf8"));
 const pay = JSON.parse(readFileSync(join(root, "evidence", "payout-10-testnet.json"), "utf8"));
 const pay5 = JSON.parse(readFileSync(join(root, "evidence", "payout-5-after-testnet.json"), "utf8"));
+const judge = JSON.parse(readFileSync(join(root, "evidence", "judge-testnet.json"), "utf8"));
 const cheat = JSON.parse(readFileSync(join(root, "evidence", "cheat-testnet.json"), "utf8"));
 const off = JSON.parse(readFileSync(join(root, "evidence", "engine-off-testnet.json"), "utf8"));
 const day = (iso) => iso.replace("T", " ").replace(/:\d\dZ$/, " UTC");
@@ -34,6 +35,8 @@ const lines = [
   `No-show money at an event with ${pay.guests} guests on the test network (${pay.came} came, ${pay.guests - pay.came} did not, ${pay.asleep} of those who came had closed their phones): the ${pay.guests - pay.came} deposits of ${pay.deposit} CKB went to the host, ${pay.split.each * pay.split.attendees} CKB was shared, ${pay.split.each} CKB each, as ${pay.split.promised} small payments of 1 CKB. All payments were sent ${secs(pay.seconds_from_grace_end_to_every_payment_sent * 1000)} after the grace time ended; guests with open phones saw their share ${secs(pay.seconds_from_grace_end_to_awake_guests_paid * 1000)} after it ended; guests with closed phones took theirs ${secs(pay.seconds_from_waking_to_share_received * 1000)} after opening the app again.`,
   "",
   `The run above was slowed by our own keeper, which looked at every old payment on every pass. After that was fixed, a smaller event (${pay5.guests} guests, ${pay5.came} came, ${pay5.asleep} with a closed phone): all ${pay5.split.promised} payments were sent ${secs(pay5.seconds_from_grace_end_to_every_payment_sent * 1000)} after the grace time ended, open phones saw their share ${secs(pay5.seconds_from_grace_end_to_awake_guests_paid * 1000)} after it ended, and the closed phone took its share ${secs(pay5.seconds_from_waking_to_share_received * 1000)} after the app was opened again.`,
+  "",
+  `A judge takes one of the ready test wallets in a phone-sized browser: ${secs(judge.seconds_from_taking_the_wallet_to_locked * 1000)} from the tap to "Locked, not spent". Then ${secs(judge.seconds_from_pin_on_the_door_link_to_money_back * 1000)} from entering the PIN on the door link to the money back.`,
   "",
   `A released deposit that was settled anyway (switch on the test server only): the guest's wallet said so ${secs(cheat.seconds_from_opening_the_wallet_to_the_warning * 1000)} after it was opened, the proof was published, and the host's page counted it (${cheat.host_page_taken_after_release_before} before, ${cheat.host_page_taken_after_release_after} after).`,
   "",
