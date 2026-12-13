@@ -1,10 +1,26 @@
-{
-  "event made": 0.2,
-  "spot held": 1.5,
-  "wallet made": 2.3,
-  "locked, not spent": 102.9,
-  "door code on screen": 105.4,
-  "pin_to_money_back_s": 17.3,
-  "released, money back": 123.1,
-  "note": "Headless phone-sized browser, hosted app, CKB testnet, event labelled OURS. Seconds from the start of the run; pin_to_money_back_s is from entering the PIN on the door link to the money back."
-}
+[
+  {
+    "profile": "phone",
+    "width": 390,
+    "label": "OURS",
+    "event made": 0.4,
+    "spot held": 0.9,
+    "wallet made": 1.2,
+    "locked, not spent": 118.1,
+    "door code on screen": 119.9,
+    "pin_to_money_back_s": 8.8,
+    "released, money back": 128.9
+  },
+  {
+    "profile": "desktop",
+    "width": 1280,
+    "label": "OURS",
+    "event made": 0.4,
+    "spot held": 0.9,
+    "wallet made": 1.4,
+    "locked, not spent": 102.9,
+    "door code on screen": 105.1,
+    "pin_to_money_back_s": 12.7,
+    "released, money back": 118.4
+  }
+]

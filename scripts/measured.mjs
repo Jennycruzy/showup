@@ -24,8 +24,10 @@ const lines = [
   `| The deposit shows "Released" | ${stat(door.map((r) => r.released_state_ms))} |`,
   `| The money is back in the guest's wallet | ${stat(door.map((r) => r.total_ms))} |`,
   "",
-  `In a phone-sized browser on the hosted app (one run): ${secs((app["locked, not spent"] - app["wallet made"]) * 1000)} from choosing a PIN to "Locked, not spent", including test coins and setting up the wallet; ${secs(app.pin_to_money_back_s * 1000)} from entering the PIN on the door link to the money back, including opening the wallet again.`,
-  "",
+  ...app.flatMap((r) => [
+    `In a ${r.profile}-sized browser (${r.width} px) on the hosted app (one run): ${secs((r["locked, not spent"] - r["wallet made"]) * 1000)} from choosing a PIN to "Locked, not spent", including test coins and setting up the wallet; ${secs(r.pin_to_money_back_s * 1000)} from entering the PIN on the door link to the money back, including opening the wallet again.`,
+    "",
+  ]),
   "A lock on the test network, one guest wallet and a host wallet, by how many deposits the host wallet has already held:",
   "",
   "| Deposit number | Lock time |",
