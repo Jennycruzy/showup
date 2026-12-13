@@ -1,12 +1,20 @@
-// The guest's wallet in this browser: made here, opened with a PIN, funded from the test faucet, one channel to our network service.
+// The wallet in this browser: made here, opened with a PIN, funded from the test faucet, one channel to our network service.
+// A guest and a host can use the same browser; each has its own wallet. A host's wallet also holds the host's door key.
 import { BrowserStorage, fiberlsp } from "fiber-lsp-sdk";
 import type { Hex } from "fiber-lsp-sdk";
-import { CKB, chainProvider, finishRefund, lockDeposit, lockForKey, newSalt, parseNetwork, passwordFromPin, privateKeyFundingWallet, readMeta, rpcCall, writeMeta, type NetworkJson } from "@showup/wallet";
+import { CKB, chainProvider, finishRefund, lockDeposit, lockForKey, newSalt, parseNetwork, passwordFromPin, privateKeyFundingWallet, readMeta, rpcCall, writeMeta, type HostWallet, type NetworkJson } from "@showup/wallet";
+import { makeArrivedMark, makeDoorPass, makeHostAuth, newSigningKey, type DoorPass } from "@showup/engine/src/browser.js";
+import { ccc } from "@ckb-ccc/core";
 import { api } from "./api.js";
+import { findTaken, type TakenDeposit } from "./receipts.js";
 import { openKey, sealKey } from "./logic.js";
 
-const SEALED = "showup-wallet-key";
-const TENANT = "showup-wallet-tenant";
+export type Role = "guest" | "host";
+/** The guest's names are the ones the first version used, so wallets already made keep working. */
+const names = (role: Role) =>
+  role === "guest"
+    ? { sealed: "showup-wallet-key", tenant: "showup-wallet-tenant", meta: "showup-unlock", db: "showup-wallet" }
+    : { sealed: "showup-host-key", tenant: "showup-host-tenant", meta: "showup-host-unlock", db: "showup-host-wallet" };
 /** What the wallet puts into its one channel: enough for a few deposits and the network's own reserve. */
 const CHANNEL_CKB = 200n;
 
@@ -26,12 +34,13 @@ const local = {
     }
   },
 };
+const metaStore = (role: Role) => ({ get: (k: string) => local.get(k === "showup-unlock" ? names(role).meta : k), set: (k: string, v: string) => local.set(k === "showup-unlock" ? names(role).meta : k, v) });
 
 /** A channel the wallet can use: ready, or open with a payment still in flight. */
 export const usable = (c: { ready?: boolean; state?: unknown }): boolean => Boolean(c.ready) || String(c.state).includes("ChannelReady");
 
-export function hasWallet(): boolean {
-  return readMeta(local) !== null && local.get(SEALED) !== null;
+export function hasWallet(role: Role = "guest"): boolean {
+  return readMeta(metaStore(role)) !== null && local.get(names(role).sealed) !== null;
 }
 
 export class WrongPin extends Error {
@@ -40,29 +49,43 @@ export class WrongPin extends Error {
   }
 }
 
-export class GuestWallet {
+const randomHex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+export class BrowserWallet {
+  /** The host's door key (a host wallet only). It never leaves this browser. */
+  readonly doorSecret?: string;
+  /** Called with every tenant access token the network service hands out, so a host can pass the new one on to the engine. */
+  onToken?: (token: string) => void;
+  token?: string;
+
   private constructor(
+    readonly role: Role,
     readonly key: Hex,
     private readonly password: string,
-  ) {}
-
-  /** A new wallet: its key is made here, in this browser, and sealed with the PIN. */
-  static async create(pin: string): Promise<GuestWallet> {
-    if (!/^\d{6}$/.test(pin)) throw new Error("A PIN is six digits.");
-    const salt = newSalt();
-    const key = `0x${Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("")}` as Hex;
-    local.set(SEALED, await sealKey(key, pin, salt));
-    writeMeta(local, { kind: "pin", salt });
-    return new GuestWallet(key, passwordFromPin(pin, salt));
+    doorSecret?: string,
+  ) {
+    this.doorSecret = doorSecret;
   }
 
-  static async unlock(pin: string): Promise<GuestWallet> {
-    const meta = readMeta(local);
-    const sealed = local.get(SEALED);
+  /** A new wallet: its key is made here, in this browser, and sealed with the PIN. */
+  static async create(pin: string, role: Role = "guest"): Promise<BrowserWallet> {
+    if (!/^\d{6}$/.test(pin)) throw new Error("A PIN is six digits.");
+    const salt = newSalt();
+    const key = `0x${randomHex(32)}` as Hex;
+    const door = role === "host" ? newSigningKey().secretKey : undefined;
+    local.set(names(role).sealed, await sealKey(door ? `${key}:${door}` : key, pin, salt));
+    writeMeta(metaStore(role), { kind: "pin", salt });
+    return new BrowserWallet(role, key, passwordFromPin(pin, salt), door);
+  }
+
+  static async unlock(pin: string, role: Role = "guest"): Promise<BrowserWallet> {
+    const meta = readMeta(metaStore(role));
+    const sealed = local.get(names(role).sealed);
     if (!meta || !sealed) throw new Error("There is no wallet in this browser yet.");
-    const key = await openKey(sealed, pin, meta.salt);
-    if (!key) throw new WrongPin();
-    return new GuestWallet(key as Hex, passwordFromPin(pin, meta.salt));
+    const opened = await openKey(sealed, pin, meta.salt);
+    if (!opened) throw new WrongPin();
+    const [key, door] = opened.split(":");
+    return new BrowserWallet(role, key as Hex, passwordFromPin(pin, meta.salt), door);
   }
 
   get address(): ReturnType<typeof lockForKey> {
@@ -80,16 +103,29 @@ export class GuestWallet {
     for (let i = 0; i < 60 && (await this.balanceCkb()) === 0; i++) await new Promise((r) => setTimeout(r, 2000));
   }
 
-  private session?: Awaited<ReturnType<GuestWallet["open"]>>;
+  private session?: Awaited<ReturnType<BrowserWallet["open"]>>;
 
   private async open() {
+    const n = names(this.role);
     const net = parseNetwork(await api<NetworkJson>("/api/network"), `${location.origin}/api/chain-rpc`);
-    const storage = new BrowserStorage({ name: "showup-wallet", onUnlock: () => this.password });
+    const storage = new BrowserStorage({ name: n.db, onUnlock: () => this.password });
     const lsp = new fiberlsp({ storage, chain: chainProvider(net.funding.ckbRpcUrl, { cache: true }), onConfirm: () => true, pollIntervalMs: 700, webSocketPollIntervalMs: 5000 });
-    const saved = local.get(TENANT);
+    const saved = local.get(n.tenant);
     const known = saved ? (await lsp.listTenants()).find((t) => t.tenantId === saved) : undefined;
-    const tenant = known ?? (await lsp.setup({ fiberLsp: net.fiberLsp, registration: { register: (proof) => api("/api/tenants/register", proof) } }));
-    local.set(TENANT, tenant.tenantId);
+    const tenant =
+      known ??
+      (await lsp.setup({
+        fiberLsp: net.fiberLsp,
+        registration: {
+          register: async (proof) => {
+            const result = await api<{ access_token: string }>("/api/tenants/register", proof);
+            this.token = result.access_token;
+            this.onToken?.(result.access_token);
+            return result as never;
+          },
+        },
+      }));
+    local.set(n.tenant, tenant.tenantId);
     return { net, lsp, client: lsp.createClient(tenant.tenantId), restored: !!known };
   }
 
@@ -120,23 +156,81 @@ export class GuestWallet {
     }
   }
 
+  private get open_() {
+    if (!this.session) throw new Error("Open the wallet first.");
+    return this.session;
+  }
+
   /** Pays the invoice; the deposit is locked once the host's side holds it. */
   async lock(invoice: string): Promise<void> {
-    if (!this.session) throw new Error("Open the wallet first.");
-    const { client, net } = this.session;
-    const channel = (await client.listChannels()).find((c) => c.ready);
+    const { client, net } = this.open_;
+    const channel = (await client.listChannels()).find(usable);
     if (!channel?.channelId) throw new Error("Your wallet is not ready yet.");
     await lockDeposit(client, { channelId: channel.channelId, invoice, maxFee: CKB, lspPublicKey: net.fiberLsp.nodePublicKey });
   }
 
   /** Takes a released deposit back into this wallet. */
   async takeBack(paymentHash: string): Promise<void> {
-    if (!this.session) throw new Error("Open the wallet first.");
-    await finishRefund(this.session.client, paymentHash as Hex, { intervalMs: 200, timeoutMs: 120_000 });
+    await finishRefund(this.open_.client, paymentHash as Hex, { intervalMs: 200, timeoutMs: 120_000 });
+  }
+
+  // ---- a host's wallet -------------------------------------------------------------------------------------------
+
+  /** The wallet as the host's task round uses it: make invoices, see what was taken, settle or cancel. */
+  asHostWallet(): HostWallet {
+    const { client, net } = this.open_;
+    const channelId = async () => (await client.listChannels()).find(usable)?.channelId as Hex;
+    return {
+      createInvoice: async (hash, amount, delta) =>
+        (await client.createInvoice({ channelId: await channelId(), amount: BigInt(amount) * CKB, paymentHash: hash as Hex, expirySeconds: 3600 * 24 * 6, finalTlcExpiryDeltaMs: delta })).invoice,
+      state: async (hash) => {
+        const p = await client.getPayment({ paymentHash: hash as Hex, direction: "incoming" });
+        if (!p) return "not_yet";
+        if (p.status === "Received") return "taken";
+        return p.status === "Open" ? "not_yet" : "gone";
+      },
+      settle: async (hash, secret) => void (await client.settleInvoice({ paymentHash: hash as Hex, preimage: secret as Hex })),
+      cancel: async (hash) => {
+        // The engine may already have cancelled it at the network service; this wallet's own step is to approve the removal.
+        if (this.token) await rpcCall(net.fiberLsp.rpcUrl, "cancel_invoice", { payment_hash: hash }, this.token).catch(() => undefined);
+        await client.getPayment({ paymentHash: hash as Hex, direction: "incoming" }).catch(() => undefined);
+      },
+    };
+  }
+
+  /** The signed sign-in header for the host's calls to the engine. */
+  hostAuth(hostId: string): Record<string, string> {
+    if (!this.doorSecret) throw new Error("This is not a host wallet.");
+    return { "x-host-auth": makeHostAuth(hostId, Date.now(), this.doorSecret) };
+  }
+
+  /** The code on the host's screen: signed here with the host's own door key. */
+  doorPass(event: string): DoorPass {
+    if (!this.doorSecret) throw new Error("This is not a host wallet.");
+    return makeDoorPass(event, Date.now(), this.doorSecret);
+  }
+
+  arrivedMark(event: string, rsvp: string) {
+    if (!this.doorSecret) throw new Error("This is not a host wallet.");
+    return makeArrivedMark(event, rsvp, Date.now(), this.doorSecret);
+  }
+
+  /** The cheat check: any deposit with a saved release receipt whose payment was settled anyway. */
+  async checkTaken(): Promise<TakenDeposit[]> {
+    const { client } = this.open_;
+    return findTaken({
+      status: async (h) => (await client.getPayment({ paymentHash: h as Hex, direction: "outgoing" }).catch(() => null))?.status,
+      secret: (h) => client.revealedSecret({ paymentHash: h as Hex }).catch(() => null),
+      hashOf: (secret) => ccc.hashCkb(ccc.bytesFrom(secret)) as string,
+    });
   }
 
   async channelBalanceCkb(): Promise<number | null> {
-    const c = (await this.session?.client.listChannels())?.find((x) => x.ready);
+    const c = (await this.session?.client.listChannels())?.find(usable);
     return c?.localBalance === undefined ? null : Number(c.localBalance / CKB);
   }
 }
+
+/** The guest's wallet, under its first name. */
+export const GuestWallet = BrowserWallet;
+export type GuestWallet = BrowserWallet;

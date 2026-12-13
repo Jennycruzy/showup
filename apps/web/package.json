@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@ckb-ccc/core": "^1.14.0",
+    "@showup/engine": "workspace:*",
     "@showup/wallet": "workspace:*",
     "fiber-lsp-sdk": "workspace:*",
     "qrcode-generator": "^2.0.4"

@@ -8,8 +8,8 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = Record<string, any>>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+export async function api<T = Record<string, any>>(path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+  const res = await fetch(path, body === undefined ? { headers } : { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
   const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
   if (!res.ok) throw new ApiError(json.error ?? "ERROR", json.message ?? "Something went wrong. Nothing was charged.");
   return json as T;

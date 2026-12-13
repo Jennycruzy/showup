@@ -65,6 +65,9 @@ importers:
       '@ckb-ccc/core':
         specifier: ^1.14.0
         version: 1.24.0(typescript@5.9.3)(zod@3.25.76)
+      '@showup/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@showup/wallet':
         specifier: workspace:*
         version: link:../../packages/wallet

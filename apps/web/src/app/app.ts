@@ -1,82 +1,10 @@
-// The hosted app: the guest's spot and deposit (J3), the door check-in and money back (J5), and the host's door screen.
-import qrcode from "qrcode-generator";
-import { api, ApiError } from "./api.js";
+// The hosted app: the guest's spot and deposit (J3), the door check-in and money back (J5), and the host's screens.
+import { api } from "./api.js";
+import { renderHost } from "./host.js";
+import { currentGeneration, esc, failure, go, header, needWallet, nextGeneration, root, setRenderer, show, sleep, store, wallets } from "./shell.js";
+import type { BrowserWallet } from "./wallet.js";
+import { keepReceipts, publishProof } from "./receipts.js";
 import { ckb, clock, doorLink, parseRoute, passFromText, stateWords, type DoorPass, type Route } from "./logic.js";
-import { GuestWallet, WrongPin, hasWallet } from "./wallet.js";
-
-const root = document.getElementById("root")!;
-const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const NET = `<span class="badge net">CKB testnet</span>`;
-
-let wallet: GuestWallet | undefined;
-let generation = 0;
-
-const store = {
-  rsvps(): Record<string, string> {
-    try {
-      return JSON.parse(localStorage.getItem("showup-rsvps") ?? "{}") as Record<string, string>;
-    } catch {
-      return {};
-    }
-  },
-  remember(event: string, rsvp: string) {
-    try {
-      localStorage.setItem("showup-rsvps", JSON.stringify({ ...this.rsvps(), [event]: rsvp }));
-    } catch {
-      /* the page still works; it just will not remember the spot */
-    }
-  },
-};
-
-function go(path: string) {
-  history.pushState({}, "", path);
-  void render();
-}
-document.addEventListener("click", (e) => {
-  const a = (e.target as HTMLElement).closest("a[data-go]") as HTMLAnchorElement | null;
-  if (a) {
-    e.preventDefault();
-    go(a.getAttribute("href")!);
-  }
-});
-window.addEventListener("popstate", () => void render());
-
-const show = (html: string) => (root.innerHTML = html);
-const failure = (error: unknown) => (error instanceof ApiError || error instanceof Error ? error.message : "Something went wrong. Nothing was charged.");
-
-/** Asks for the PIN (new wallet: choose one) and returns the open wallet. */
-function needWallet(title: string): Promise<GuestWallet> {
-  if (wallet) return Promise.resolve(wallet);
-  const mine = generation;
-  const fresh = !hasWallet();
-  return new Promise((resolve) => {
-    show(`<h1>${esc(title)}</h1>
-      <div class="card"><p>${fresh ? "Choose a six-digit PIN. It opens your wallet on this phone. We never see it." : "Enter your six-digit PIN."}</p>
-      <input class="pin" id="pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••••" aria-label="PIN">
-      <button class="primary" id="ok">${fresh ? "Make my wallet" : "Open my wallet"}</button><p class="err" id="err"></p></div>`);
-    const input = document.getElementById("pin") as HTMLInputElement;
-    const button = document.getElementById("ok") as HTMLButtonElement;
-    const err = document.getElementById("err")!;
-    const submit = async () => {
-      button.disabled = true;
-      err.textContent = "";
-      try {
-        const w = fresh ? await GuestWallet.create(input.value) : await GuestWallet.unlock(input.value);
-        wallet = w;
-        if (mine === generation) resolve(w);
-      } catch (error) {
-        err.textContent = error instanceof WrongPin ? error.message : failure(error);
-        button.disabled = false;
-      }
-    };
-    button.onclick = () => void submit();
-    input.onkeydown = (e) => e.key === "Enter" && void submit();
-    input.focus();
-  });
-}
-
-const header = (label?: string) => `<p>${NET}${label ? `<span class="badge">${esc(label)}</span>` : ""}</p>`;
 
 // ---- /e/{event}: hold a spot ----------------------------------------------------------------------------------
 
@@ -105,10 +33,34 @@ async function eventPage(event: string) {
   };
 }
 
+/** Looks for a released deposit that was taken anyway; if there is one, says so in red with one button. */
+async function cheatCheck(w: BrowserWallet): Promise<void> {
+  let taken;
+  try {
+    taken = await w.checkTaken();
+  } catch {
+    return;
+  }
+  if (taken.length === 0) return;
+  root.insertAdjacentHTML("afterbegin", `<div class="card" style="border-color:var(--bad)"><p class="big err">This deposit was taken after it was released</p>
+    <p>Your wallet kept the release receipt we signed. Publish it with the secret and anyone can check it.</p><button class="primary" id="proof">Publish the proof</button><p id="proof-note" class="soft"></p></div>`);
+  (document.getElementById("proof") as HTMLButtonElement).onclick = async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    try {
+      for (const t of taken) await publishProof(t);
+      document.getElementById("proof-note")!.textContent = "Published. The host's public page now shows it.";
+    } catch (error) {
+      document.getElementById("proof-note")!.textContent = failure(error);
+      b.disabled = false;
+    }
+  };
+}
+
 // ---- /app/lock/{rsvp}: wallet, deposit, locked ----------------------------------------------------------------
 
 async function lockPage(rsvpId: string) {
-  const mine = generation;
+  const mine = currentGeneration();
   let r = await api(`/api/rsvps/${rsvpId}`);
   const ev = await api(`/api/events/${encodeURIComponent(r.event)}`);
   store.remember(r.event, rsvpId);
@@ -120,17 +72,64 @@ async function lockPage(rsvpId: string) {
       ${view.state === "locked" && !view.decision ? `<a class="button primary" data-go href="/app/here/${encodeURIComponent(r.event)}">I'm at the door</a>
       ${view.refundBy ? `<p class="soft">If nobody decides, it comes back on its own by ${esc(clock(view.refundBy))}.</p>` : ""}` : ""}`);
   };
-  if (r.state !== "booked" && r.state !== "waiting_lock") return lockedScreen(r);
+  const finish = (view: Record<string, any>, seconds?: string) =>
+    show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">Released. ${ckb(ev.deposit)} is back</p>
+      <p>It is in your wallet again.${seconds ? ` From the release to the money back: ${seconds} s.` : ""}</p></div>`);
+  /** With the wallet open, a release (the door, the host's Arrived tap, a cancelled event) is taken back at once and by itself. */
+  const watch = async (w: BrowserWallet) => {
+    void w.ready(() => undefined).then(() => cheatCheck(w)).catch(() => undefined);
+    let known: string | undefined;
+    let shown = "";
+    while (mine === currentGeneration()) {
+      let v: Record<string, any>;
+      try {
+        v = await api(`/api/rsvps/${rsvpId}/watch${known ? `?known=${known}` : ""}`);
+      } catch {
+        await sleep(2000);
+        continue;
+      }
+      known = v.digest;
+      if (v.decision?.startsWith("released") || v.state.startsWith("released")) {
+        const t0 = Date.now();
+        lockedScreen({ ...v, state: "locked", decision: v.decision ?? "released" });
+        try {
+          // The receipt is checked and kept before the money is taken back.
+          await keepReceipts(v.notices ?? []);
+          await w.ready(() => undefined);
+          await w.takeBack(v.hash);
+        } catch (error) {
+          show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p class="err">${esc(failure(error))}</p></div>`);
+          return;
+        }
+        return finish(v, ((Date.now() - t0) / 1000).toFixed(1));
+      }
+      if (v.state.startsWith("claimed") || v.decision?.startsWith("claimed") || v.state === "expired_unlocked") return lockedScreen(v);
+      if (shown !== v.digest) lockedScreen(v);
+      shown = v.digest;
+    }
+  };
+  if (r.state !== "booked" && r.state !== "waiting_lock") {
+    lockedScreen(r);
+    const open = wallets.guest;
+    if (open) return void watch(open);
+    // The wallet is closed: opening it takes a released deposit back, or watches a locked one.
+    root.insertAdjacentHTML("beforeend", `<button class="primary" id="open">Open my wallet</button>`);
+    (document.getElementById("open") as HTMLButtonElement).onclick = async () => {
+      const w = await needWallet(ev.title);
+      if (mine === currentGeneration()) await watch(w);
+    };
+    return;
+  }
 
   const w = await needWallet(ev.title);
-  if (mine !== generation) return;
+  if (mine !== currentGeneration()) return;
   const say = (text: string, error = false) => show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p class="${error ? "err" : ""}">${esc(text)}</p>${error ? '<button class="primary" id="retry">Try again</button>' : ""}</div>`);
   try {
     if ((await w.balanceCkb()) < 220) {
       say("Getting test coins (TEST money, no value)");
       await w.getTestCoins();
     }
-    await w.ready((t) => mine === generation && say(t));
+    await w.ready((t) => mine === currentGeneration() && say(t));
     say("Asking the host for the deposit");
     let prep = await api(`/api/rsvps/${rsvpId}/prepare`, {});
     for (let i = 0; i < 100 && !prep.invoice; i++) {
@@ -148,6 +147,7 @@ async function lockPage(rsvpId: string) {
     }
     if (r.state !== "locked") throw new Error("The deposit has not shown up on the host's side yet. Nothing more is taken. Try again in a minute.");
     lockedScreen(r);
+    await watch(w);
   } catch (error) {
     say(failure(error), true);
     const retry = document.getElementById("retry");
@@ -158,7 +158,7 @@ async function lockPage(rsvpId: string) {
 // ---- /app/here/{event}: the door --------------------------------------------------------------------------------
 
 async function herePage(event: string) {
-  const mine = generation;
+  const mine = currentGeneration();
   const rsvpId = store.rsvps()[event];
   const ev = await api(`/api/events/${encodeURIComponent(event)}`);
   if (!rsvpId) {
@@ -172,8 +172,8 @@ async function herePage(event: string) {
     return;
   }
   const w = await needWallet("Check in");
-  if (mine !== generation) return;
-  const progress = (text: string) => mine === generation && show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p>${esc(text)}</p></div>`);
+  if (mine !== currentGeneration()) return;
+  const progress = (text: string) => mine === currentGeneration() && show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p>${esc(text)}</p></div>`);
   progress("Opening your wallet…");
   try {
     await w.ready(progress);
@@ -188,6 +188,7 @@ async function herePage(event: string) {
     view = await api(`/api/rsvps/${rsvpId}/checkin`, { pass });
     const decided = stateWords(view.state, view.decision, view.refundWaiting);
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">${esc(decided.title)}</p><p>Taking your ${ckb(ev.deposit)} back into your wallet…</p></div>`);
+    await keepReceipts(view.notices ?? []);
     await w.takeBack(view.hash);
     const seconds = ((Date.now() - t0) / 1000).toFixed(1);
     for (let i = 0; i < 20 && !view.state.startsWith("released"); i++) {
@@ -243,33 +244,6 @@ async function herePage(event: string) {
   } else ask();
 }
 
-// ---- /app/host/{event}/door: the code on the host's screen -------------------------------------------------------
-
-async function doorPage(event: string) {
-  const mine = generation;
-  const ev = await api(`/api/events/${encodeURIComponent(event)}`);
-  show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><p class="soft">Guests scan this with their phone camera. The code changes every 30 seconds.</p>
-    <div class="card qr" id="qr"></div><div class="bar"><div id="left" style="width:100%"></div></div><p class="soft" id="note"></p>`);
-  let pass: DoorPass | undefined;
-  while (mine === generation) {
-    const now = Date.now();
-    if (!pass || now - pass.t > 28_000) {
-      try {
-        pass = await api<DoorPass>(`/api/ours/events/${encodeURIComponent(event)}/door`);
-        const qr = qrcode(0, "M");
-        qr.addData(doorLink(location.origin, pass));
-        qr.make();
-        document.getElementById("qr")!.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-        document.getElementById("note")!.textContent = "";
-      } catch (error) {
-        document.getElementById("note")!.textContent = failure(error);
-      }
-    }
-    if (pass) (document.getElementById("left") as HTMLElement).style.width = `${Math.max(0, 100 - ((Date.now() - pass.t) / 30_000) * 100)}%`;
-    await sleep(500);
-  }
-}
-
 // ---- /app/rsvp/{id} ----------------------------------------------------------------------------------------------
 
 async function rsvpPage(id: string) {
@@ -278,13 +252,13 @@ async function rsvpPage(id: string) {
 }
 
 async function render() {
-  generation++;
+  nextGeneration();
   const route: Route = parseRoute(location.pathname);
   try {
     if (route.page === "event") await eventPage(route.event);
     else if (route.page === "lock") await lockPage(route.rsvp);
     else if (route.page === "here") await herePage(route.event);
-    else if (route.page === "door") await doorPage(route.event);
+    else if (route.page === "door" || route.page === "hostnew" || route.page === "hostevent") await renderHost(route);
     else if (route.page === "rsvp") await rsvpPage(route.rsvp);
     else show(`${header()}<h1>SHOWUP</h1><p>RSVP deposits on Fiber. Open an event link to hold a spot.</p>`);
   } catch (error) {
@@ -292,4 +266,5 @@ async function render() {
   }
 }
 
+setRenderer(render);
 void render();

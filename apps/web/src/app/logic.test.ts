@@ -9,6 +9,8 @@ describe("addresses", () => {
     expect(parseRoute("/app/lock/abc")).toEqual({ page: "lock", rsvp: "abc" });
     expect(parseRoute("/app/here/ev-1?p=xyz")).toEqual({ page: "here", event: "ev-1" });
     expect(parseRoute("/app/host/ev-1/door")).toEqual({ page: "door", event: "ev-1" });
+    expect(parseRoute("/app/host/new")).toEqual({ page: "hostnew" });
+    expect(parseRoute("/app/host/ev-1")).toEqual({ page: "hostevent", event: "ev-1" });
     expect(parseRoute("/app/rsvp/r1")).toEqual({ page: "rsvp", rsvp: "r1" });
     expect(parseRoute("/")).toEqual({ page: "home" });
     expect(parseRoute("/app/unknown")).toEqual({ page: "home" });
