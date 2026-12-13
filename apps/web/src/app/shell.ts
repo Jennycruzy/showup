@@ -1,5 +1,5 @@
 // What every screen shares: the page, plain text helpers, the wallet's PIN screen, and moving between screens.
-import { ApiError } from "./api.js";
+import { api, ApiError } from "./api.js";
 import { BrowserWallet, WrongPin, hasWallet, type Role } from "./wallet.js";
 
 export const root = document.getElementById("root")!;
@@ -57,7 +57,9 @@ export function needWallet(title: string, role: Role = "guest"): Promise<Browser
     show(`<h1>${esc(title)}</h1>
       <div class="card"><p>${fresh ? "Choose a six-digit PIN. It opens your wallet on this phone. We never see it." : "Enter your six-digit PIN."}</p>
       <input class="pin" id="pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••••" aria-label="PIN">
-      <button class="primary" id="ok">${fresh ? "Make my wallet" : "Open my wallet"}</button><p class="err" id="err"></p></div>`);
+      <button class="primary" id="ok">${fresh ? "Make my wallet" : "Open my wallet"}</button>
+      ${fresh && role === "guest" ? `<button id="judge" hidden>Use a ready test wallet</button><p class="soft" id="judge-note" hidden>Judge test wallets are made by our server and handed to your browser. Your own wallet is always made in your browser.</p>` : ""}
+      <p class="err" id="err"></p></div>`);
     const input = document.getElementById("pin") as HTMLInputElement;
     const button = document.getElementById("ok") as HTMLButtonElement;
     const err = document.getElementById("err")!;
@@ -74,6 +76,30 @@ export function needWallet(title: string, role: Role = "guest"): Promise<Browser
       }
     };
     button.onclick = () => void submit();
+    const judge = document.getElementById("judge") as HTMLButtonElement | null;
+    if (judge) {
+      void api<{ ready: number }>("/api/judge/status").then((st) => {
+        if (st.ready > 0) {
+          judge.hidden = false;
+          document.getElementById("judge-note")!.hidden = false;
+        }
+      }).catch(() => undefined);
+      judge.onclick = async () => {
+        judge.disabled = true;
+        button.disabled = true;
+        err.textContent = "";
+        try {
+          const bundle = await api<{ key: string; tenantId: string; backup: string; password: string }>("/api/judge/take", {});
+          const w = await BrowserWallet.fromHandover(bundle, input.value);
+          wallets[role] = w;
+          if (mine === generation) resolve(w);
+        } catch (error) {
+          err.textContent = failure(error);
+          judge.disabled = false;
+          button.disabled = false;
+        }
+      };
+    }
     input.onkeydown = (e) => e.key === "Enter" && void submit();
     input.focus();
   });

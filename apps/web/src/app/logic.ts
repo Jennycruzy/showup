@@ -120,3 +120,37 @@ export async function openKey(sealed: string, pin: string, saltHex: string): Pro
     return null;
   }
 }
+
+// ---- refund reminder ----------------------------------------------------------------------------------------------
+
+const icsTime = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+
+/**
+ * A calendar entry for the refund: a released deposit comes back once the wallet signs, so the guest gets a nudge shortly after the
+ * grace time ends, with the link that opens the wallet.
+ */
+export function refundReminder(input: { title: string; graceEnd: number; link: string; uid: string }): string {
+  const at = input.graceEnd + 15 * 60_000;
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//SHOWUP//refund reminder//EN",
+    "BEGIN:VEVENT",
+    `UID:${input.uid}@showup`,
+    `DTSTAMP:${icsTime(Date.now())}`,
+    `DTSTART:${icsTime(at)}`,
+    `DTEND:${icsTime(at + 15 * 60_000)}`,
+    `SUMMARY:${icsText(`Finish your refund: ${input.title}`)}`,
+    `DESCRIPTION:${icsText(`Open your wallet to take back any deposit that was released.\n${input.link}`)}`,
+    `URL:${input.link}`,
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:Finish your refund",
+    "TRIGGER:PT0S",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+}

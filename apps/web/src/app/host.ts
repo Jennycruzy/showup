@@ -1,7 +1,7 @@
 // The host's screens: make an event, show the door code, watch the guest list. The host's wallet stays open on these pages,
 // because it has to take each deposit and sign every release.
 import qrcode from "qrcode-generator";
-import { processHostTasks, type HostTask } from "@showup/wallet";
+import { processHostTasks, type HostTask, type PayoutTask } from "@showup/wallet";
 import { api, ApiError } from "./api.js";
 import { clock, doorLink, stateWords, type DoorPass, type Route } from "./logic.js";
 import { currentGeneration, esc, failure, go, header, needWallet, show, sleep } from "./shell.js";
@@ -60,6 +60,8 @@ function startRound(w: BrowserWallet, id: string, mine: number, status: (text: s
   const api_ = {
     tasks: async () => ((await api<{ tasks: HostTask[] }>(`/api/hosts/${id}/tasks`, undefined, w.hostAuth(id))).tasks ?? []) as HostTask[],
     done: async (rsvp: string, kind: HostTask["kind"], invoice?: string) => void (await api(`/api/hosts/${id}/tasks/done`, { rsvp, kind, invoice }, w.hostAuth(id))),
+    payouts: async () => ((await api<{ payouts: PayoutTask[] }>(`/api/hosts/${id}/tasks`, undefined, w.hostAuth(id))).payouts ?? []) as PayoutTask[],
+    payoutDone: async (payoutId: number) => void (await api(`/api/hosts/${id}/payouts/done`, { id: payoutId }, w.hostAuth(id))),
   };
   void (async () => {
     while (mine === currentGeneration()) {
@@ -101,6 +103,7 @@ async function hostNew() {
     <label>Deposit (CKB, test money)<input id="deposit" type="number" min="1" value="10"></label>
     <label>Grace time after the start (minutes)<input id="grace" type="number" min="0" value="30"></label>
     <label>Free cancel until (hours before the start)<input id="free" type="number" min="0" value="1"></label>
+    <label>No-show deposits go to<select id="noshow"><option value="half" selected>Half to the guests who came, half to me</option><option value="came">The guests who came</option><option value="me">Me</option></select></label>
     <label>Lock closes (minutes before the start)<input id="lockclose" type="number" min="1" max="240" value="240"></label>
     <label>Door opens (minutes before the start)<input id="dooropen" type="number" min="0" max="180" value="180"></label>
     <button class="primary" id="make">Make the event</button><p class="err" id="err"></p><p class="soft" id="say"></p></div>`);
@@ -112,7 +115,7 @@ async function hostNew() {
     try {
       const id = await readyHost(w, say, val("name") || "A host");
       say("Making the event");
-      const ev = await api<{ id: string }>(`/api/hosts/${id}/events`, { title: val("title"), place: val("place"), start: new Date(val("start")).getTime(), spots: Number(val("spots")), deposit: Number(val("deposit")), graceMin: Number(val("grace")), freeCancelH: Number(val("free")), lockCloseMin: Number(val("lockclose")), doorOpenMin: Number(val("dooropen")) }, w.hostAuth(id));
+      const ev = await api<{ id: string }>(`/api/hosts/${id}/events`, { title: val("title"), place: val("place"), start: new Date(val("start")).getTime(), spots: Number(val("spots")), deposit: Number(val("deposit")), graceMin: Number(val("grace")), freeCancelH: Number(val("free")), noShowTo: (document.getElementById("noshow") as HTMLSelectElement).value, lockCloseMin: Number(val("lockclose")), doorOpenMin: Number(val("dooropen")) }, w.hostAuth(id));
       write(EVENTS, JSON.stringify([...new Set([...myEvents(), ev.id])]));
       go(`/app/host/${ev.id}`);
     } catch (error) {
@@ -154,6 +157,7 @@ async function guestList(event: string) {
     <div class="card"><p class="soft" id="round">Your wallet is opening…</p>
       <a class="button primary" data-go href="/app/host/${encodeURIComponent(event)}/door">Show the door code</a>
       <p class="soft">Guests RSVP at <a href="${origin}/e/${encodeURIComponent(event)}">${esc(origin)}/e/${esc(event)}</a></p></div>
+    <h2>No-show money</h2><div id="split" class="card soft">Shared once every deposit is decided.</div>
     <h2>Guests</h2><div id="list" class="soft">Nobody yet.</div>`);
   startRound(w, id, mine, (t) => {
     const el = document.getElementById("round");
@@ -162,6 +166,9 @@ async function guestList(event: string) {
   while (mine === currentGeneration()) {
     try {
       const { guests } = await api<{ guests: Guest[] }>(`/api/events/${encodeURIComponent(event)}/guests`, undefined, w.hostAuth(id));
+      const sum = await api<Record<string, any>>(`/api/events/${encodeURIComponent(event)}/payouts`);
+      const splitEl = document.getElementById("split");
+      if (splitEl && sum.planned) splitEl.innerHTML = `${sum.attendees} came; ${sum.pool} CKB from no-shows, ${sum.each} CKB each.<br>Owed to guests: ${sum.owed} CKB · Sent: ${sum.sent} CKB · Paid: ${sum.paid} CKB`;
       const el = document.getElementById("list");
       if (!el) return;
       el.innerHTML = guests.length === 0 ? "Nobody yet." : guests.map((g, i) => row(g, i)).join("");

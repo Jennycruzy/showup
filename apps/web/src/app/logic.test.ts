@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ckb, doorLink, openKey, parseRoute, passFromText, sealKey, stateWords } from "./logic.js";
+import { ckb, doorLink, openKey, parseRoute, passFromText, refundReminder, sealKey, stateWords } from "./logic.js";
 
 const pass = { event: "ev-1", t: 1_800_000_000_000, sig: "ab".repeat(64) };
 
@@ -57,5 +57,18 @@ describe("the wallet key in the browser", () => {
     const sealed = await sealKey("0x" + "22".repeat(32), "123456", salt);
     expect(await openKey(sealed, "654321", salt)).toBeNull();
     expect(await openKey("garbage", "123456", salt)).toBeNull();
+  });
+});
+
+describe("the refund reminder", () => {
+  const ics = refundReminder({ title: "Tunde's Meetup, Lagos", graceEnd: Date.UTC(2026, 11, 13, 20, 0, 0), link: "https://site.test/app/lock/r1", uid: "r1" });
+  it("is a calendar entry 15 minutes after the grace time ends, with the link", () => {
+    expect(ics).toContain("DTSTART:20261213T201500Z");
+    expect(ics).toContain("URL:https://site.test/app/lock/r1");
+    expect(ics.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
+    expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
+  });
+  it("escapes the title so the entry stays valid", () => {
+    expect(ics).toContain("SUMMARY:Finish your refund: Tunde's Meetup\\, Lagos");
   });
 });

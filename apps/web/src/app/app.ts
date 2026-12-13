@@ -4,7 +4,7 @@ import { renderHost } from "./host.js";
 import { currentGeneration, esc, failure, go, header, needWallet, nextGeneration, root, setRenderer, show, sleep, store, wallets } from "./shell.js";
 import type { BrowserWallet } from "./wallet.js";
 import { keepReceipts, publishProof } from "./receipts.js";
-import { ckb, clock, doorLink, parseRoute, passFromText, stateWords, type DoorPass, type Route } from "./logic.js";
+import { ckb, clock, doorLink, parseRoute, passFromText, refundReminder, stateWords, type DoorPass, type Route } from "./logic.js";
 
 // ---- /e/{event}: hold a spot ----------------------------------------------------------------------------------
 
@@ -62,6 +62,48 @@ async function cheatCheck(w: BrowserWallet, attempts = 8): Promise<boolean> {
   return true;
 }
 
+/**
+ * After a guest came and the deposit is back: hands the engine ready-made small invoices (once per spot) and then watches for the
+ * guest's share of the no-show money, taking each payment as it arrives.
+ */
+async function shareWatch(w: BrowserWallet, rsvpId: string, ev: Record<string, any>, mine: number): Promise<void> {
+  const flag = `showup-payout-posted-${rsvpId}`;
+  try {
+    if (!localStorage.getItem(flag)) {
+      const invoices = await w.makePayoutInvoices();
+      await api(`/api/rsvps/${rsvpId}/payout-invoices`, { invoices });
+      localStorage.setItem(flag, "1");
+    }
+  } catch {
+    return; // the share is an extra: a failure here never takes away the released deposit
+  }
+  const card = document.createElement("div");
+  card.className = "card state-paid";
+  card.innerHTML = `<p class="soft" id="share">Your share of the no-show money arrives when the grace time ends.</p>`;
+  root.append(card);
+  while (mine === currentGeneration()) {
+    try {
+      await w.settlePayouts();
+      const v = await api(`/api/rsvps/${rsvpId}`);
+      const p = v.payout as { amount: number; owed: number; sent: number; paid: number };
+      const note = document.getElementById("share");
+      if (!note) return;
+      if (p.amount > 0 && p.owed === 0) {
+        note.innerHTML = `<span class="big">You came. +${ckb(p.sent + p.paid)}</span><br>That is your share of the no-shows' deposits.`;
+        return;
+      }
+      if (p.amount > 0) note.textContent = `Your share of the no-show money: ${ckb(p.amount)}. ${ckb(p.sent + p.paid)} has been sent so far; the rest is owed by the host.`;
+      else if (Date.now() > ev.start + ev.graceMin * 60_000 + 20 * 60_000) {
+        note.textContent = "No share this time.";
+        return;
+      }
+    } catch {
+      /* the next round tries again */
+    }
+    await sleep(3000);
+  }
+}
+
 // ---- /app/lock/{rsvp}: wallet, deposit, locked ----------------------------------------------------------------
 
 async function lockPage(rsvpId: string) {
@@ -75,7 +117,15 @@ async function lockPage(rsvpId: string) {
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-${stateClass}"><p class="big">${esc(w.title)}</p><p>${esc(w.body)}</p>
       <p class="soft">${ckb(ev.deposit)} · ${esc(clock(ev.start))}</p></div>
       ${view.state === "locked" && !view.decision ? `<a class="button primary" data-go href="/app/here/${encodeURIComponent(r.event)}">I'm at the door</a>
-      ${view.refundBy ? `<p class="soft">If nobody decides, it comes back on its own by ${esc(clock(view.refundBy))}.</p>` : ""}` : ""}`);
+      ${view.refundBy ? `<p class="soft">If nobody decides, it comes back on its own by ${esc(clock(view.refundBy))}.</p>` : ""}
+      <button id="cal">Add a refund reminder to my calendar</button>` : ""}`);
+    document.getElementById("cal")?.addEventListener("click", () => {
+      const file = refundReminder({ title: ev.title, graceEnd: view.graceEnd, link: `${location.origin}/app/lock/${rsvpId}`, uid: rsvpId });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([file], { type: "text/calendar" }));
+      a.download = "showup-refund.ics";
+      a.click();
+    });
   };
   const finish = (view: Record<string, any>, seconds?: string) =>
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">Released. ${ckb(ev.deposit)} is back</p>
@@ -108,7 +158,9 @@ async function lockPage(rsvpId: string) {
           await cheatCheck(w);
           return;
         }
-        return finish(v, ((Date.now() - t0) / 1000).toFixed(1));
+        finish(v, ((Date.now() - t0) / 1000).toFixed(1));
+        if (v.state === "released_checkin" || v.decision === "released_checkin" || v.state === "released_shop" || v.decision === "released_shop") await shareWatch(w, rsvpId, ev, mine);
+        return;
       }
       if (v.state.startsWith("claimed") || v.decision?.startsWith("claimed") || v.state === "expired_unlocked") return lockedScreen(v);
       if (shown !== v.digest) lockedScreen(v);
@@ -211,6 +263,7 @@ async function herePage(event: string) {
     }
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">Released. ${ckb(ev.deposit)} is back</p>
       <p>It is in your wallet again. From the scan to the money back: ${seconds} s.</p></div>`);
+    await shareWatch(w, rsvpId, ev, mine);
   };
 
   const ask = (note = "") => {

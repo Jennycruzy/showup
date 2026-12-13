@@ -7,6 +7,7 @@ import { makeArrivedMark, makeDoorPass, makeHostAuth, newSigningKey, type DoorPa
 import { ccc } from "@ckb-ccc/core";
 import { api } from "./api.js";
 import { findTaken, type TakenDeposit } from "./receipts.js";
+import { PAYOUT_SIZES, PAYOUTS_PER_SIZE } from "@showup/engine/src/payouts.js";
 import { openKey, sealKey } from "./logic.js";
 
 export type Role = "guest" | "host";
@@ -76,6 +77,22 @@ export class BrowserWallet {
     local.set(names(role).sealed, await sealKey(door ? `${key}:${door}` : key, pin, salt));
     writeMeta(metaStore(role), { kind: "pin", salt });
     return new BrowserWallet(role, key, passwordFromPin(pin, salt), door);
+  }
+
+  /**
+   * A ready test wallet taken from our server (JUDGE): its key and state are handed to this browser once and sealed here with the
+   * PIN. It is the only kind of wallet our server ever makes for someone else.
+   */
+  static async fromHandover(bundle: { key: string; tenantId: string; backup: string; password: string }, pin: string, role: Role = "guest"): Promise<BrowserWallet> {
+    if (!/^\d{6}$/.test(pin)) throw new Error("A PIN is six digits.");
+    const salt = newSalt();
+    const password = passwordFromPin(pin, salt);
+    const storage = new BrowserStorage({ name: names(role).db, onUnlock: () => password });
+    await storage.importBackup(bundle.backup, bundle.password);
+    local.set(names(role).sealed, await sealKey(bundle.key, pin, salt));
+    writeMeta(metaStore(role), { kind: "pin", salt });
+    local.set(names(role).tenant, bundle.tenantId);
+    return new BrowserWallet(role, bundle.key as Hex, password);
   }
 
   static async unlock(pin: string, role: Role = "guest"): Promise<BrowserWallet> {
@@ -190,6 +207,11 @@ export class BrowserWallet {
         return p.status === "Open" ? "not_yet" : "gone";
       },
       settle: async (hash, secret) => void (await client.settleInvoice({ paymentHash: hash as Hex, preimage: secret as Hex })),
+      pay: async (invoice, amountCkb, hash) => {
+        const parsed = client.parseInvoice(invoice);
+        if (parsed.paymentHash.toLowerCase() !== hash.toLowerCase() || parsed.amount !== BigInt(amountCkb) * CKB) throw new Error("This invoice does not ask for the amount that is owed.");
+        await client.payInvoice({ channelId: await channelId(), invoice, maxFee: CKB, concurrent: true });
+      },
       cancel: async (hash) => {
         // The engine may already have cancelled it at the network service; this wallet's own step is to approve the removal.
         if (this.token) await rpcCall(net.fiberLsp.rpcUrl, "cancel_invoice", { payment_hash: hash }, this.token).catch(() => undefined);
@@ -223,6 +245,45 @@ export class BrowserWallet {
       secret: (h) => client.revealedSecret({ paymentHash: h as Hex }).catch(() => null),
       hashOf: (secret) => ccc.hashCkb(ccc.bytesFrom(secret)) as string,
     });
+  }
+
+  // ---- no-show money paid to this wallet --------------------------------------------------------------------------
+
+  /**
+   * The small invoices a guest who came hands over, so the no-show money can be paid even while the phone is off.
+   * Each has its own secret, kept in this browser; the wallet settles them when it next opens.
+   */
+  async makePayoutInvoices(): Promise<{ amount: number; invoice: string; hash: string }[]> {
+    const { client } = this.open_;
+    const channel = (await client.listChannels()).find(usable);
+    if (!channel?.channelId) throw new Error("Your wallet is not ready yet.");
+    const kept = JSON.parse(local.get("showup-payout-secrets") ?? "{}") as Record<string, string>;
+    const made: { amount: number; invoice: string; hash: string }[] = [];
+    for (const amount of PAYOUT_SIZES) {
+      for (let i = 0; i < PAYOUTS_PER_SIZE; i++) {
+        const secret = `0x${randomHex(32)}` as Hex;
+        const hash = ccc.hashCkb(ccc.bytesFrom(secret)) as Hex;
+        const inv = await client.createInvoice({ channelId: channel.channelId, amount: BigInt(amount) * CKB, paymentHash: hash, expirySeconds: 2 * 86_400, finalTlcExpiryDeltaMs: 2 * 86_400_000 });
+        kept[hash] = secret;
+        made.push({ amount, invoice: inv.invoice, hash });
+      }
+    }
+    local.set("showup-payout-secrets", JSON.stringify(kept));
+    return made;
+  }
+
+  /** Takes every payment that has arrived for one of the ready invoices. Returns how many CKB were taken. */
+  async settlePayouts(): Promise<number> {
+    const { client } = this.open_;
+    const kept = JSON.parse(local.get("showup-payout-secrets") ?? "{}") as Record<string, string>;
+    let taken = 0;
+    for (const [hash, secret] of Object.entries(kept)) {
+      const p = await client.getPayment({ paymentHash: hash as Hex, direction: "incoming" }).catch(() => null);
+      if (p?.status !== "Received") continue;
+      await client.settleInvoice({ paymentHash: hash as Hex, preimage: secret as Hex }).catch(() => undefined);
+      taken += Number(p.amount / CKB);
+    }
+    return taken;
   }
 
   async channelBalanceCkb(): Promise<number | null> {
