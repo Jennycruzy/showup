@@ -41,7 +41,7 @@ async function readyHost(w: BrowserWallet, say: (t: string) => void, name?: stri
     else pendingToken = token;
   };
   w.onToken = (t) => void sendToken(t);
-  if ((await w.balanceCkb()) < 220) {
+  if (!w.cameWithChannel && (await w.balanceCkb()) < 220) {
     say("Getting test coins (TEST money, no value)");
     await w.getTestCoins(say);
   }

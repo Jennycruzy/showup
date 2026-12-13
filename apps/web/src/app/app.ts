@@ -1,7 +1,7 @@
 // The hosted app: the guest's spot and deposit (J3), the door check-in and money back (J5), and the host's screens.
 import { api } from "./api.js";
 import { renderHost } from "./host.js";
-import { currentGeneration, esc, failure, go, header, needWallet, nextGeneration, root, setRenderer, show, sleep, store, wallets } from "./shell.js";
+import { currentGeneration, esc, lap, failure, go, header, needWallet, nextGeneration, root, setRenderer, show, sleep, store, wallets } from "./shell.js";
 import type { BrowserWallet } from "./wallet.js";
 import { keepReceipts, publishProof } from "./receipts.js";
 import { ckb, clock, doorLink, parseRoute, passFromText, refundReminder, stateWords, type DoorPass, type Route } from "./logic.js";
@@ -184,11 +184,12 @@ async function lockPage(rsvpId: string) {
   if (mine !== currentGeneration()) return;
   const say = (text: string, error = false) => show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p class="${error ? "err" : ""}">${esc(text)}</p>${error ? '<button class="primary" id="retry">Try again</button>' : ""}</div>`);
   try {
-    if ((await w.balanceCkb()) < 220) {
+    if (!w.cameWithChannel && (await w.balanceCkb()) < 220) {
       say("Getting test coins (TEST money, no value)");
       await w.getTestCoins(say);
     }
     await w.ready((t) => mine === currentGeneration() && say(t));
+    lap("lock: wallet ready");
     say("Asking the host for the deposit");
     let prep = await api(`/api/rsvps/${rsvpId}/prepare`, {});
     for (let i = 0; i < 100 && !prep.invoice; i++) {
@@ -197,13 +198,16 @@ async function lockPage(rsvpId: string) {
       prep = await api(`/api/rsvps/${rsvpId}/prepare`, {});
     }
     if (!prep.invoice) throw new Error("The host's wallet has not opened yet. Your spot is kept. Try again later.");
+    lap("lock: deposit prepared");
     say(`Locking ${ckb(ev.deposit)}`);
     await w.lock(prep.invoice);
+    lap("lock: paid");
     for (let i = 0; i < 80; i++) {
       r = await api(`/api/rsvps/${rsvpId}/paid`, {});
       if (r.state === "locked") break;
       await sleep(1000);
     }
+    lap("lock: locked");
     if (r.state !== "locked") throw new Error("The deposit has not shown up on the host's side yet. Nothing more is taken. Try again in a minute.");
     lockedScreen(r);
     await watch(w);
@@ -233,9 +237,11 @@ async function herePage(event: string) {
   const w = await needWallet("Check in");
   if (mine !== currentGeneration()) return;
   const progress = (text: string) => mine === currentGeneration() && show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p>${esc(text)}</p></div>`);
+  lap("door: wallet unlocked");
   progress("Opening your wallet…");
   try {
     await w.ready(progress);
+    lap("door: wallet open");
   } catch (error) {
     progress(failure(error));
     return;
@@ -244,7 +250,9 @@ async function herePage(event: string) {
   const checkIn = async (pass: DoorPass) => {
     const t0 = Date.now();
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p class="big">Checking in…</p></div>`);
+    lap("door: check-in sent");
     view = await api(`/api/rsvps/${rsvpId}/checkin`, { pass });
+    lap("door: check-in answered");
     const decided = stateWords(view.state, view.decision, view.refundWaiting);
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">${esc(decided.title)}</p><p>Taking your ${ckb(ev.deposit)} back into your wallet…</p></div>`);
     await keepReceipts(view.notices ?? []);
@@ -256,6 +264,7 @@ async function herePage(event: string) {
       await cheatCheck(w);
       return;
     }
+    lap("door: money back");
     const seconds = ((Date.now() - t0) / 1000).toFixed(1);
     for (let i = 0; i < 20 && !view.state.startsWith("released"); i++) {
       await sleep(500);

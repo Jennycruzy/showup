@@ -3,6 +3,8 @@ import { api, ApiError } from "./api.js";
 import { BrowserWallet, WrongPin, hasWallet, type Role } from "./wallet.js";
 
 export const root = document.getElementById("root")!;
+/** A time mark in the browser's console, for measuring a flow from outside. */
+export const lap = (what: string) => console.info(`[timing] ${what} ${Math.round(performance.now())}`);
 export const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const NET = `<span class="badge net">CKB testnet</span>`;
@@ -45,7 +47,13 @@ document.addEventListener("click", (e) => {
 window.addEventListener("popstate", () => void renderer());
 
 export const show = (html: string) => (root.innerHTML = html);
-export const failure = (error: unknown) => (error instanceof ApiError || error instanceof Error ? error.message : "Something went wrong. Nothing was charged.");
+export const failure = (error: unknown) => {
+  if (error instanceof ApiError || error instanceof Error) return error.message;
+  // Something that is not an Error (a library can throw plain objects): its own words if it has any, and a note in the console.
+  console.error("[error]", error);
+  const words = (error as { message?: unknown } | null)?.message;
+  return typeof words === "string" && words ? words : "Something went wrong. Nothing was charged.";
+};
 
 /** Asks for the PIN (new wallet: choose one) and returns the open wallet. */
 export function needWallet(title: string, role: Role = "guest"): Promise<BrowserWallet> {
@@ -89,8 +97,11 @@ export function needWallet(title: string, role: Role = "guest"): Promise<Browser
         button.disabled = true;
         err.textContent = "";
         try {
-          const bundle = await api<{ key: string; tenantId: string; backup: string; password: string }>("/api/judge/take", {});
+          lap("judge: asking for a wallet");
+          const bundle = await api<{ key: string; tenantId: string; channelId: string; backup: string; password: string }>("/api/judge/take", {});
+          lap("judge: wallet received");
           const w = await BrowserWallet.fromHandover(bundle, input.value);
+          lap("judge: wallet imported");
           wallets[role] = w;
           if (mine === generation) resolve(w);
         } catch (error) {

@@ -6,6 +6,7 @@ import { CKB, WALLET_POLLING, chainProvider, finishRefund, lockDeposit, lockForK
 import { makeArrivedMark, makeDoorPass, makeHostAuth, newSigningKey, type DoorPass } from "@showup/engine/src/browser.js";
 import { ccc } from "@ckb-ccc/core";
 import { api } from "./api.js";
+import { lap } from "./shell.js";
 import { findTaken, type TakenDeposit } from "./receipts.js";
 import { PAYOUT_SIZES, PAYOUTS_PER_SIZE } from "@showup/engine/src/payouts.js";
 import { openKey, sealKey } from "./logic.js";
@@ -14,8 +15,8 @@ export type Role = "guest" | "host";
 /** The guest's names are the ones the first version used, so wallets already made keep working. */
 const names = (role: Role) =>
   role === "guest"
-    ? { sealed: "showup-wallet-key", tenant: "showup-wallet-tenant", meta: "showup-unlock", db: "showup-wallet" }
-    : { sealed: "showup-host-key", tenant: "showup-host-tenant", meta: "showup-host-unlock", db: "showup-host-wallet" };
+    ? { sealed: "showup-wallet-key", tenant: "showup-wallet-tenant", meta: "showup-unlock", db: "showup-wallet", channel: "showup-wallet-channel" }
+    : { sealed: "showup-host-key", tenant: "showup-host-tenant", meta: "showup-host-unlock", db: "showup-host-wallet", channel: "showup-host-channel" };
 /** What the wallet puts into its one channel: enough for a few deposits and the network's own reserve. */
 const CHANNEL_CKB = 200n;
 
@@ -83,7 +84,7 @@ export class BrowserWallet {
    * A ready test wallet taken from our server (JUDGE): its key and state are handed to this browser once and sealed here with the
    * PIN. It is the only kind of wallet our server ever makes for someone else.
    */
-  static async fromHandover(bundle: { key: string; tenantId: string; backup: string; password: string }, pin: string, role: Role = "guest"): Promise<BrowserWallet> {
+  static async fromHandover(bundle: { key: string; tenantId: string; channelId?: string; backup: string; password: string }, pin: string, role: Role = "guest"): Promise<BrowserWallet> {
     if (!/^\d{6}$/.test(pin)) throw new Error("A PIN is six digits.");
     const salt = newSalt();
     const password = passwordFromPin(pin, salt);
@@ -92,6 +93,8 @@ export class BrowserWallet {
     local.set(names(role).sealed, await sealKey(bundle.key, pin, salt));
     writeMeta(metaStore(role), { kind: "pin", salt });
     local.set(names(role).tenant, bundle.tenantId);
+    // The channel comes with the wallet: until it shows up, the wallet waits for it and never opens a second one.
+    local.set(names(role).channel, (bundle as { channelId?: string }).channelId ?? "");
     return new BrowserWallet(role, bundle.key as Hex, password);
   }
 
@@ -103,6 +106,11 @@ export class BrowserWallet {
     if (!opened) throw new WrongPin();
     const [key, door] = opened.split(":");
     return new BrowserWallet(role, key as Hex, passwordFromPin(pin, meta.salt), door);
+  }
+
+  /** True for a ready test wallet: it came with its channel and its money, so it needs no test coins. */
+  get cameWithChannel(): boolean {
+    return !!local.get(names(this.role).channel);
   }
 
   get address(): ReturnType<typeof lockForKey> {
@@ -135,11 +143,14 @@ export class BrowserWallet {
 
   private async open() {
     const n = names(this.role);
+    lap("open: start");
     const net = parseNetwork(await api<NetworkJson>("/api/network"), `${location.origin}/api/chain-rpc`);
     const storage = new BrowserStorage({ name: n.db, onUnlock: () => this.password });
     const lsp = new fiberlsp({ storage, chain: chainProvider(net.funding.ckbRpcUrl, { cache: true }), onConfirm: () => true, ...WALLET_POLLING });
+    lap("open: network read");
     const saved = local.get(n.tenant);
     const known = saved ? (await lsp.listTenants()).find((t) => t.tenantId === saved) : undefined;
+    lap(`open: tenants listed, saved wallet ${known ? "found" : "not found"}`);
     const tenant =
       known ??
       (await lsp.setup({
@@ -154,6 +165,7 @@ export class BrowserWallet {
         },
       }));
     local.set(n.tenant, tenant.tenantId);
+    lap("open: tenant ready");
     return { net, lsp, client: lsp.createClient(tenant.tenantId), restored: !!known };
   }
 
@@ -164,15 +176,23 @@ export class BrowserWallet {
   async ready(progress: (text: string) => void): Promise<void> {
     progress("Opening your wallet");
     this.session ??= await this.open();
+    lap("ready: session open");
     const { client, net } = this.session;
     const failed = (c: { failureReason?: string; state?: unknown; closed?: boolean }) => !!c.failureReason || /fail/i.test(String(c.state)) || !!c.closed;
     let reopen = false;
     // A channel opened just now is only ready once the wallet has checked its funding; one that was already there may be busy with a deposit.
     let opened = false;
     for (let attempt = 1; attempt <= 3; attempt++) {
-      const known = (await client.listChannels()).filter((c) => !failed(c));
+      const all = await client.listChannels();
+      lap(`ready: channels ${all.map((c) => `${String(c.state)}/${c.ready}`).join(",") || "none"}`);
+      const known = all.filter((c) => !failed(c));
       // A channel with a deposit in flight reports itself not ready; it is still the wallet's channel.
       if (known.some(usable)) return;
+      if (known.length === 0 && local.get(names(this.role).channel)) {
+        // A wallet that came with its channel (a ready test wallet): give it time to catch up, never open another.
+        for (let waited = 0; waited < 120 && (await client.listChannels()).filter((c) => !failed(c)).length === 0; waited += 1) await new Promise((r) => setTimeout(r, 1000));
+        continue;
+      }
       if (known.length === 0 || reopen) {
         reopen = false;
         if ((await this.balanceCkb()) < Number(CHANNEL_CKB) + 10) throw new Error("Your wallet needs test coins first.");
