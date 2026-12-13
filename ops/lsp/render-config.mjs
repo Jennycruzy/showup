@@ -30,6 +30,10 @@ insertAfter("rpc", [
   `biscuit_public_key: "${publicKey}"`,
   `biscuit_private_key_path: "${privateKeyPath}"`,
 ]);
+// A wallet that holds an open deposit cannot be put to sleep, so every guest with a lock holds one of these slots until the lock ends.
+// Measured on the test network: the node used about 340 MB with 64 awake wallets. 320 slots stay inside the 2.4 GB limit of the service.
+if (!/^  max_active_tenants: 64$/m.test(text)) throw new Error("the shipped config has no max_active_tenants line");
+text = text.replace(/^  max_active_tenants: 64$/m, "  max_active_tenants: 320");
 if (!/^  # - lsp$/m.test(text)) throw new Error("the shipped config has no lsp service line to enable");
 text = text.replace(/^  # - lsp$/m, "  - lsp");
 process.stdout.write(text);
