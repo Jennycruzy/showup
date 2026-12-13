@@ -74,3 +74,41 @@ Every release (check-in, Arrived, Waive, cancel, event cancelled) is signed by t
 |---|---|
 | `GET /api/judge/status` | How many ready test wallets there are |
 | `POST /api/judge/take` | Hands one test wallet to the caller's browser, once; our server removes it in the same request. At most ten a hour per connection |
+
+## Booking from another system
+
+A host can make a key (`POST /api/hosts/{host}/api-key`, signed like the other host calls). It is shown once; making a new one replaces it.
+
+```
+curl -s -X POST https://showup.38-49-216-59.sslip.io/api/v1/bookings \
+  -H "authorization: Bearer sk_…" -H "content-type: application/json" \
+  -d '{"event":"EVENT_ID","guestRef":"your-own-reference"}'
+```
+
+The answer holds `rsvp` and `lockUrl`: send the guest to that link and they lock the deposit there. `GET /api/v1/bookings/{rsvp}` with the same key gives the booking's state. A key only works for its own host's events.
+
+## Webhooks
+
+`POST /api/hosts/{host}/webhook` with `{"url":"https://…"}` (or `null` to stop). The address must be https and public. After every change of a deposit's state we send:
+
+```
+{"type":"rsvp.state","rsvp":"…","event":"…","host":"…","label":"PUBLIC","from":"locked","state":"released_checkin","decision":null,"at":1797000000000,"network":"CKB testnet"}
+```
+
+with the headers `x-showup-timestamp` and `x-showup-signature`. The signature is ed25519 over `showup-webhook-1.{timestamp}.{body}` and is made with the key at `/.well-known/showup-engine.json`, the one that signs release receipts. We try up to three times, one and five seconds apart, and keep a short log of what each address answered.
+
+## Embed
+
+```
+<script src="https://showup.38-49-216-59.sslip.io/embed.js" data-event="EVENT_ID" async></script>
+```
+
+puts a "Hold my spot with SHOWUP" button right after the tag. It opens the event page. `data-label` changes the words.
+
+## Public record
+
+`GET /api/hosts/{host}/record` lists the days that were written to the chain, each with its counts and a link to its cell. `GET /h/{host}/record/{day}.json` gives that day's rows exactly as they were hashed: `[booking hash, outcome, time]`. The page `/h/{host}/record` hashes them again in the browser and compares the result with the cell.
+
+## The stress proof
+
+`POST /api/proof/run` with `{"n": 20}` (1 to 50) starts a run that locks that many deposits at once, releases half at the door and lets half be no-shows. `GET /api/proof/runs/{id}` gives the table with every time; `GET /api/proof/runs` is the history. The page `/proof` shows the same.
