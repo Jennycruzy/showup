@@ -46,7 +46,7 @@ export async function proofPage(): Promise<void> {
     const [status, history] = await Promise.all([api<{ ready: number; wanted: number; busy: boolean; max: number }>("/api/proof/status"), api<{ runs: { id: string; n: number; stage: string; startedAt: number; summary: Run["summary"] }[] }>("/api/proof/runs")]);
     show(`${header("JUDGE")}<h1>Lock up to ${status.max} deposits at once</h1>
       <p class="soft">This runs on the CKB test network with test money. Half of the deposits come to the door and are released; half do not, and are paid to the host after the grace time. Every time is measured, nothing is made up.</p>
-      <div class="card">${status.ready < status.wanted ? `<p class="soft">Our test wallets are being made: ${status.ready} of ${status.wanted} ready. A run needs them all.</p>` : ""}
+      <div class="card">${status.ready === 0 ? `<p class="soft">Our test wallets are being made. A run can start as soon as the first is ready.</p>` : ""}
         <label>How many deposits<input id="n" type="number" min="1" max="${status.max}" value="20"></label>
         <button class="primary" id="run" ${status.busy || status.ready === 0 ? "disabled" : ""}>${status.busy ? "A run is going" : "Run it"}</button><p class="err" id="err"></p></div>
       <div id="live"></div>
