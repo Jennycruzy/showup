@@ -12,6 +12,8 @@ export interface OursWallet {
   pay(invoice: string, amountCkb: number, hash: string): Promise<void>;
   /** Has the attendee's wallet taken this payment? */
   delivered(hash: string): Promise<boolean>;
+  /** Writes the wallet's state to disk now. A wallet that is stopped before its last change is written comes back behind the network service and can no longer sign. */
+  save(): Promise<void>;
   rpc(): FiberRpc;
   /** The wallet's tenant at the network service. */
   tenantId: string;
@@ -41,6 +43,7 @@ export function walletFromPerson(person: Person, lspRpcUrl: string): OursWallet 
       return p?.status === "Success";
     },
     rpc: () => new FiberRpc({ url: lspRpcUrl, token: person.token }),
+    save: () => person.save(),
     tenantId: person.tenantId,
   };
 }
@@ -68,6 +71,11 @@ export class OursHosts {
 
   async makeInvoice(hostId: string, hash: string, amountCkb: number, finalDeltaMs: number): Promise<string> {
     return (await this.wallet(hostId)).makeInvoice(hash, amountCkb, finalDeltaMs);
+  }
+
+  /** Writes every open wallet's state to disk. Run before the server stops. */
+  async flush(): Promise<void> {
+    await Promise.all([...this.ready.values()].map((w) => w.save().catch(() => undefined)));
   }
 
   /** The wallets of our hosts that are open now: the network service must not put these to sleep while we work with them. */

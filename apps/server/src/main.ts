@@ -27,18 +27,29 @@ const publicUrl = new URL(config.PUBLIC_BASE_URL);
 const wsProtocol = publicUrl.protocol === "https:" ? "wss:" : "ws:";
 
 let cached: { at: number; value: LspNetwork } | undefined;
-async function network(): Promise<LspNetwork> {
-  if (cached && Date.now() - cached.at < 60_000) return cached.value;
-  const value = await loadTestnetNetwork({
+let refreshing: Promise<LspNetwork> | undefined;
+const loadNetwork = () =>
+  (refreshing ??= loadTestnetNetwork({
     ckbRpcUrl: config.CKB_RPC_URL,
     lspRpcUrl: config.LSP_RPC_URL,
     operatorToken: config.LSP_BISCUIT,
     publicRpcUrl: `${publicUrl.origin}/lsp/rpc`,
     publicWsUrl: `${wsProtocol}//${publicUrl.host}/lsp/ws`,
     shippedConfigPath: config.FNN_TESTNET_CONFIG,
-  });
-  cached = { at: Date.now(), value };
-  return value;
+  })
+    .then((value) => {
+      cached = { at: Date.now(), value };
+      return value;
+    })
+    .finally(() => (refreshing = undefined)));
+/**
+ * The network facts every wallet asks for first. Reading them takes about ten seconds (several calls to the public chain node), so an
+ * answer is never waited for once there is one: a stale answer is given at once and a fresh one is fetched in the background.
+ */
+async function network(): Promise<LspNetwork> {
+  if (!cached) return loadNetwork();
+  if (Date.now() - cached.at > 60_000) void loadNetwork().catch(() => undefined);
+  return cached.value;
 }
 
 const node = new FiberRpc({ url: config.LSP_RPC_URL, token: config.LSP_BISCUIT });
@@ -168,6 +179,8 @@ const shutDown = () => {
     clearInterval(judgeRefill);
     // A decision is written before it is carried out, so stopping here loses nothing: the keeper finishes it after the start.
     await app.close().catch(() => undefined);
+    // The hosts' wallets are written to disk before the process ends: a wallet that stops behind the network service cannot sign again.
+    await Promise.race([oursHosts.flush(), new Promise((resolve) => setTimeout(resolve, 8000))]);
     process.exit(0);
   })();
 };

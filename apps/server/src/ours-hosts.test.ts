@@ -8,6 +8,7 @@ function fakeWallet(log: string[]): OursWallet {
     settle: async (hash) => void log.push(`settle:${hash}`),
     cancel: async (hash) => void log.push(`cancel:${hash}`),
     rpc: () => new FiberRpc({ url: "http://node" }),
+    save: async () => void log.push("save"),
     pay: async (invoice) => void log.push(`pay:${invoice}`),
     delivered: async () => true,
     tenantId: "tenant-1",
@@ -26,6 +27,16 @@ describe("wallets we run", () => {
     expect(await hosts.delivered("ours", "0x3")).toBe(true);
     expect(opened).toBe(1);
     expect(log).toEqual(["invoice:0x1", "settle:0x1", "cancel:0x2", "pay:inv"]);
+  });
+
+  it("write every open wallet to disk when asked, so a stop does not lose the last change", async () => {
+    const log: string[] = [];
+    const hosts = new OursHosts(async () => fakeWallet(log));
+    await hosts.wallet("a");
+    await hosts.wallet("b");
+    await new Promise((r) => setTimeout(r, 5));
+    await hosts.flush();
+    expect(log.filter((l) => l === "save")).toHaveLength(2);
   });
 
   it("report which wallets are open, so the network service leaves them awake", async () => {
