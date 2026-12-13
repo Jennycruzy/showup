@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { LspNetwork } from "@showup/wallet/node";
 import { buildApp, type Deps } from "./app.js";
@@ -186,5 +189,29 @@ describe("settings", () => {
   it("refuses a size of zero or a missing key, naming what is wrong", () => {
     expect(() => readConfig({ ...base, RECEIVING_WALLET_SIZE: "0" })).toThrow(/RECEIVING_WALLET_SIZE/);
     expect(() => readConfig({ ...base, ENGINE_SECRET_KEY: "short" })).toThrow(/ENGINE_SECRET_KEY/);
+  });
+});
+
+describe("the app's addresses", () => {
+  const web = mkdtempSync(join(tmpdir(), "web-"));
+  mkdirSync(join(web, "app"));
+  writeFileSync(join(web, "index.html"), "<p>front</p>");
+  writeFileSync(join(web, "app", "index.html"), "<p>the app</p>");
+  const app = () => buildApp(deps({ webDir: web }));
+
+  it("open the one app page", async () => {
+    for (const url of ["/e/ev-1", "/app/lock/abc", "/app/here/ev-1?p=xyz", "/app/host/ev-1/door"]) {
+      const res = await app().inject({ url });
+      expect(res.statusCode, url).toBe(200);
+      expect(res.body).toBe("<p>the app</p>");
+    }
+  });
+
+  it("leave the front page and unknown addresses alone", async () => {
+    expect((await app().inject({ url: "/" })).body).toBe("<p>front</p>");
+    const res = await app().inject({ url: "/api/nothing-here" });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ error: "NOT_FOUND" });
+    expect((await app().inject({ url: "/other" })).statusCode).toBe(404);
   });
 });

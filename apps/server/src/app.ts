@@ -171,6 +171,12 @@ export function buildApp(deps: Deps): FastifyInstance {
 
   if (deps.webDir && existsSync(deps.webDir)) {
     void app.register(fastifyStatic, { root: deps.webDir, wildcard: false });
+    // The app's addresses (/e/..., /app/...) all open the one app page; it reads the address itself.
+    app.setNotFoundHandler(async (req, reply) => {
+      const path = req.url.split("?")[0] ?? "";
+      if (req.method === "GET" && existsSync(`${deps.webDir}/app/index.html`) && (path.startsWith("/app/") || path.startsWith("/e/"))) return reply.sendFile("app/index.html");
+      return reply.code(404).send({ error: "NOT_FOUND", message: "There is nothing at that address." });
+    });
   }
   return app;
 }
