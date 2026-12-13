@@ -2,7 +2,51 @@ SHOWUP: RSVP deposits that are locked, not spent. Show up and your deposit is re
 
 [Live site](https://showup.38-49-216-59.sslip.io) · [Wallet check](https://showup.38-49-216-59.sslip.io/probe/) · [What we found in the wallet library](docs/dx-findings.md)
 
-Testnet build on Fiber's Hosted LSP. The money is test coins on the CKB test network.
+Testnet build on Fiber's Hosted LSP. The money is test coins on the CKB test network. Nothing here is a pretend payment: [what is real](https://showup.38-49-216-59.sslip.io/real).
+
+## Judges: start here
+
+| Path | Time | You need |
+|---|---|---|
+| [/try](https://showup.38-49-216-59.sslip.io/try) | 5 minutes | Nothing. A ready test wallet is handed to your browser |
+| [/proof](https://showup.38-49-216-59.sslip.io/proof) | 5 minutes | Nothing. Locks up to 50 deposits at once and times each step |
+| [/real](https://showup.38-49-216-59.sslip.io/real) | 1 minute | Nothing. What is real, what we run, what you must trust |
+| A host's record, for example `/h/ours-pay10/record` | 1 minute | Nothing. "Verify" re-hashes a day in your browser and checks the cell on the chain |
+| `pnpm install && pnpm test && pnpm verify` | 3 minutes | Node 22 and pnpm. Checks the evidence, the numbers below and the record cell |
+
+More in [docs/judges.md](docs/judges.md) and [docs/api.md](docs/api.md).
+
+## Why it only works on Fiber
+
+A deposit has to be held without being spent, released the moment a person scans, and still reach a guest whose phone is off. Each part below is a Fiber or CKB feature we use, and where:
+
+| What we need | What gives it | Where |
+|---|---|---|
+| The money is locked until a rule decides, and stays in the guest's own wallet | A held payment: the host's invoice is made for a hash, and the secret is handed over only when the rule says so | [engine ports](apps/server/src/engine/lsp-ports.ts), [wallet session](packages/wallet/src/session.ts) |
+| Wallets that run in a browser and sleep | The Hosted LSP: one node runs every wallet's channel, and a wallet signs from its own browser | [LSP install](ops/lsp), [vendored wallet library](packages/wallet/vendor/fiber-lsp-sdk) |
+| Many deposits at once from one wallet | Concurrent held payments in one channel | [wallet session](packages/wallet/src/session.ts), [fifty-at-once check](packages/devkit/src/fifty.ts) |
+| A release that gives the money back in seconds | The host's wallet cancels, the guest's wallet approves the removal | [host tasks](packages/wallet/src/hosttasks.ts), [refund](packages/wallet/src/session.ts) |
+| A share of no-show money for guests whose phones are off | Payments to ready-made invoices that the node holds until the wallet wakes | [payouts](apps/server/src/engine/payouts.ts), [ready invoices](apps/web/src/app/wallet.ts) |
+| Proof that a released deposit was taken | The secret reaches the guest's wallet when the payment is settled; the wallet reads it | [cheat check](apps/web/src/app/receipts.ts), [chain read](packages/wallet/src/chainsecret.ts) |
+| A record a host cannot change afterwards | A data cell on CKB holding the hash of each day | [cell writer](packages/record/src/cell.ts), [daily record](apps/server/src/record.ts) |
+
+## How it works
+
+```
+ guest's browser                our server                    network node (Hosted LSP)        host's wallet
+ ---------------                ----------                    -------------------------        -------------
+ 1 asks for a spot ----------->  keeps one secret per spot
+ 2 locks the deposit  ------------------------------------>   holds the payment  ---------->  takes it (not settled)
+ 3 scans the door code ------->  checks the host's signature
+                                 signs a release receipt
+                                 tells the node to cancel -->  frees the guest's money <----   signs the removal
+ 4 approves the refund  <-----------------------------------   money is back in the wallet
+ no scan before the grace time ends:
+                                 hands the secret to the host's wallet  -------------------->  settles: deposit is the host's
+                                 and shares half with the people who came, as small payments
+```
+
+The life of one booking: you take a spot, your wallet locks the deposit, the host sees "locked", you scan at the door and your deposit is released, or you do not and the deposit is paid to the host by the published rule. Every release has a receipt signed by our server, and every finished day of a host is hashed into a cell on the chain.
 
 ## Who holds what
 
