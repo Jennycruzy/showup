@@ -253,7 +253,7 @@ const proofPayers: ProofPayer[] = [];
 const proofRunsFile = `${config.DATA_DIR}/evidence/proof-runs.json`;
 void (async () => {
   // Made in the background, one at a time: the host's receiving wallets (a run of 50 needs seven), then the guest wallets.
-  for (let idx = 0; idx < Math.ceil(50 / config.RECEIVING_WALLET_SIZE); idx++) await oursHosts.wallet(PROOF_HOST, idx).catch((e) => console.error("proof host wallet:", String(e).slice(0, 120)));
+  for (let idx = 0; idx < Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE); idx++) await oursHosts.wallet(PROOF_HOST, idx).catch((e) => console.error("proof host wallet:", String(e).slice(0, 120)));
   for (let k = 0; k < config.PROOF_WALLETS; k++) {
     try {
       const name = `proof-guest-${k}`;
@@ -275,6 +275,7 @@ const proofRunner = new ProofRunner({
   doorSecret: () => oursKeys.secret(PROOF_HOST)!,
   makeInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs, store.assignReceivingWallet(hostId, hash, config.RECEIVING_WALLET_SIZE)),
   payers: proofPayers,
+  adminMax: config.PROOF_MAX_ADMIN,
   save: (runs) => {
     try {
       writeFileSync(proofRunsFile, JSON.stringify(runs));
@@ -283,7 +284,7 @@ const proofRunner = new ProofRunner({
     }
   },
 });
-registerProofRunRoutes(app, proofRunner, { walletsReady: () => proofPayers.length, walletsWanted: config.PROOF_WALLETS });
+registerProofRunRoutes(app, proofRunner, { walletsReady: () => proofPayers.length, walletsWanted: config.PROOF_WALLETS, adminKey: config.ADMIN_KEY });
 
 // Judge wallets: kept ready so a judge can lock a deposit in seconds.
 const judgePool = new JudgePool({

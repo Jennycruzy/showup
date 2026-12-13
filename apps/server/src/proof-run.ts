@@ -25,6 +25,8 @@ export interface ProofDeps {
   graceMin?: number;
   /** Minutes before the start at which locking stops. */
   lockCloseMin?: number;
+  /** The most an admin-started run may lock (scripted runs of ours). */
+  adminMax?: number;
 }
 
 export interface ProofRow {
@@ -42,7 +44,7 @@ export interface ProofRow {
 
 export interface ProofRun {
   id: string;
-  label: "JUDGE";
+  label: "JUDGE" | "OURS";
   network: "CKB testnet";
   n: number;
   event: string;
@@ -79,11 +81,12 @@ export class ProofRunner {
   }
 
   /** Starts a run in the background and returns it at once. Only one run at a time. */
-  start(n: number): ProofRun {
-    if (!Number.isInteger(n) || n < 1 || n > MAX_PROOF) throw new Error(`A proof run locks between 1 and ${MAX_PROOF} deposits.`);
+  start(n: number, options: { admin?: boolean } = {}): ProofRun {
+    const max = options.admin ? this.d.adminMax ?? MAX_PROOF : MAX_PROOF;
+    if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`A proof run locks between 1 and ${max} deposits.`);
     if (this.current) throw new Error("A run is going. Wait for it to finish; it takes a few minutes.");
     if (this.d.payers.length === 0) throw new Error("The proof wallets are still being made. Try again in a few minutes.");
-    const run: ProofRun = { id: `p-${this.now().toString(36)}`, label: "JUDGE", network: "CKB testnet", n, event: `proof-${this.now().toString(36)}`, stage: "preparing", startedAt: this.now(), finishedAt: null, rows: [], allLockedMs: null };
+    const run: ProofRun = { id: `p-${this.now().toString(36)}`, label: options.admin ? "OURS" : "JUDGE", network: "CKB testnet", n, event: `proof-${this.now().toString(36)}`, stage: "preparing", startedAt: this.now(), finishedAt: null, rows: [], allLockedMs: null };
     this.runs.push(run);
     this.current = run;
     void this.go(run)
@@ -101,12 +104,13 @@ export class ProofRunner {
 
   private async go(run: ProofRun): Promise<void> {
     const { engine, hostId } = this.d;
-    const lead = this.d.leadMs ?? 6 * 60_000;
+    // A big run needs longer to lock before the event starts.
+    const lead = this.d.leadMs ?? (run.n > MAX_PROOF ? 30 * 60_000 : 6 * 60_000);
     const graceMin = this.d.graceMin ?? 1;
     const start = this.now() + lead;
-    engine.createEvent({ id: run.event, host: hostId, title: `Proof run of ${run.n}`, place: "", start, deposit: 10, spots: MAX_PROOF + 5, grace_min: graceMin, free_cancel_h: 0, lock_window_h: 1, lock_close_min: this.d.lockCloseMin ?? 1, door_open_min: 10, label: "JUDGE" });
+    engine.createEvent({ id: run.event, host: hostId, title: `Proof run of ${run.n}`, place: "", start, deposit: 10, spots: run.n + 5, grace_min: graceMin, free_cancel_h: 0, lock_window_h: 1, lock_close_min: this.d.lockCloseMin ?? 1, door_open_min: 10, label: run.label });
     for (let i = 0; i < run.n; i++) {
-      const r = engine.book(run.event, `proof-${i}`, "JUDGE");
+      const r = engine.book(run.event, `proof-${i}`, run.label);
       run.rows.push({ n: i + 1, rsvp: r.id, plan: i % 2 === 0 ? "come" : "no-show", lockMs: null, state: "booked", decideMs: null, moneyBackMs: null });
     }
 
@@ -127,7 +131,7 @@ export class ProofRunner {
       run.rows.map(async (row, i) => {
         await this.d.payers[i % this.d.payers.length]!.pay(invoices[i]!).catch(() => undefined);
         // The engine sees the lock when the host's wallet has taken the transfer.
-        for (let tries = 0; tries < 240; tries++) {
+        for (let tries = 0; tries < (run.n > MAX_PROOF ? 1200 : 240); tries++) {
           if (await engine.observeLock(row.rsvp).catch(() => false)) {
             row.lockMs = this.now() - paying;
             row.state = "locked";
@@ -142,6 +146,7 @@ export class ProofRunner {
     const locked = run.rows.filter((r) => r.state === "locked");
 
     // The door is open before the start: half check in.
+    while (this.now() < start - 9 * 60_000 && (this.d.lockCloseMin ?? 1) > 0) await new Promise((resolve) => setTimeout(resolve, 2000));
     run.stage = "checking in";
     const secret = this.d.doorSecret();
     await Promise.all(

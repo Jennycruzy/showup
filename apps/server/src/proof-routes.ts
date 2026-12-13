@@ -4,7 +4,7 @@ import { RateLimit } from "./limits.js";
 import { MAX_PROOF, summarize, type ProofRunner } from "./proof-run.js";
 
 /** The stress proof over the web: start a run, watch its table fill, read the history of past runs. */
-export function registerProofRunRoutes(app: FastifyInstance, runner: ProofRunner, options: { walletsReady: () => number; walletsWanted: number; now?: () => number; perHour?: number }): void {
+export function registerProofRunRoutes(app: FastifyInstance, runner: ProofRunner, options: { walletsReady: () => number; walletsWanted: number; now?: () => number; perHour?: number; adminKey?: string }): void {
   const limit = new RateLimit(options.perHour ?? 6, 3600_000, options.now);
 
   const view = (id: string) => {
@@ -24,6 +24,18 @@ export function registerProofRunRoutes(app: FastifyInstance, runner: ProofRunner
       return { id: run.id };
     } catch (error) {
       limit.release(req.ip);
+      return reply.code(409).send({ error: "NOT_READY", message: error instanceof Error ? error.message : "The proof could not start." });
+    }
+  });
+
+  /** A bigger scripted run of ours (labelled OURS), started by the people who run this server. */
+  app.post("/api/admin/proof/run", async (req, reply) => {
+    if (!options.adminKey || req.headers["x-admin-key"] !== options.adminKey) return reply.code(401).send({ error: "NOT_YOUR_EVENT", message: "That is not allowed." });
+    const body = z.object({ n: z.number().int() }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: "BAD_REQUEST", message: "Choose a number of deposits." });
+    try {
+      return { id: runner.start(body.data.n, { admin: true }).id };
+    } catch (error) {
       return reply.code(409).send({ error: "NOT_READY", message: error instanceof Error ? error.message : "The proof could not start." });
     }
   });

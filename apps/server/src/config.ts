@@ -31,6 +31,8 @@ const schema = z.object({
   ATTACK_TEST: z.enum(["0", "1"]).default("0"),
   /** The key that writes the daily record cells. Without it the record is served but not written to the chain. */
   RECORD_KEY_FILE: z.string().optional(),
+  /** The most deposits a scripted (admin) proof run may lock; the host's receiving wallets are made ahead for it. */
+  PROOF_MAX_ADMIN: z.coerce.number().int().min(50).max(500).default(50),
   /** Guest wallets of ours that pay the deposits of a /proof run. */
   PROOF_WALLETS: z.coerce.number().int().min(0).max(20).default(5),
   /** Judge test wallets kept ready. */

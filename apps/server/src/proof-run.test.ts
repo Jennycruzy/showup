@@ -34,6 +34,7 @@ function setup(payers = 3) {
     leadMs: 700,
     graceMin: 0,
     lockCloseMin: 0,
+    adminMax: 80,
   });
   const ticker = setInterval(() => void engine.tick(), 100);
   return { net, engine, runner, paid, back, stop: () => clearInterval(ticker) };
@@ -103,4 +104,19 @@ describe("the stress proof", () => {
     s.stop();
     expect(s.runner.list().map((r) => r.id)).toEqual([b.id, a.id]);
   });
+});
+
+describe("a scripted run of ours", () => {
+  it("may be bigger than the public limit, and is labelled OURS", async () => {
+    const s = setup();
+    expect(() => s.runner.start(60)).toThrow(/between 1 and 50/);
+    expect(() => s.runner.start(81, { admin: true })).toThrow(/between 1 and 80/);
+    const run = s.runner.start(60, { admin: true });
+    expect(run.label).toBe("OURS");
+    expect(s.engine.store.event(run.event)?.label).toBe("OURS");
+    expect(s.engine.store.event(run.event)?.spots).toBe(65);
+    await finish(s.runner, run.id);
+    s.stop();
+    expect(summarize(s.runner.get(run.id)!)).toMatchObject({ lockedCount: 60, releasedCount: 30, claimedCount: 30 });
+  }, 20_000);
 });

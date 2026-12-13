@@ -27,7 +27,7 @@ function setup(payers = 2) {
   });
   const ticker = setInterval(() => void engine.tick(), 100);
   const app = Fastify();
-  registerProofRunRoutes(app, runner, { walletsReady: () => payers, walletsWanted: 5 });
+  registerProofRunRoutes(app, runner, { walletsReady: () => payers, walletsWanted: 5, adminKey: "k".repeat(20) });
   return { app, runner, stop: () => clearInterval(ticker) };
 }
 
@@ -58,5 +58,16 @@ describe("the proof over the web", () => {
     expect(notReady.json().message).toMatch(/still being made/);
     expect((await s.app.inject({ method: "POST", url: "/api/proof/run", payload: { n: 51 } })).statusCode).toBe(409);
     expect((await s.app.inject({ url: "/api/proof/runs/nope" })).statusCode).toBe(404);
+  });
+});
+
+describe("the admin run", () => {
+  it("needs the admin key", async () => {
+    const s = setup();
+    s.stop();
+    expect((await s.app.inject({ method: "POST", url: "/api/admin/proof/run", payload: { n: 3 } })).statusCode).toBe(401);
+    const ok = await s.app.inject({ method: "POST", url: "/api/admin/proof/run", headers: { "x-admin-key": "k".repeat(20) }, payload: { n: 3 } });
+    expect(ok.statusCode).toBe(200);
+    expect(s.runner.get(ok.json().id)?.label).toBe("OURS");
   });
 });
