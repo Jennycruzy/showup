@@ -31,7 +31,8 @@ function store(all: Record<string, Saved>): void {
 let enginePublicKey: Promise<string> | undefined;
 export const engineKey = (): Promise<string> => (enginePublicKey ??= api<{ publicKey: string }>("/.well-known/showup-engine.json").then((r) => r.publicKey));
 
-export const isRelease = (n: Pick<Notice, "kind" | "outcome">): boolean => n.kind === "released" && n.outcome.startsWith("released");
+/** Every release is receipted, whether it came from a check-in, the host, a cancel or an event cancelled. */
+export const isRelease = (n: Pick<Notice, "outcome">): boolean => n.outcome.startsWith("released");
 
 /** Keeps every release receipt in these notices whose signature checks out. Returns how many were kept and how many did not check out. */
 export async function keepReceipts(notices: Notice[], now = Date.now()): Promise<{ kept: number; rejected: number }> {
@@ -70,7 +71,8 @@ export interface PaymentLookup {
 export async function findTaken(lookup: PaymentLookup, receipts: Notice[] = savedReceipts()): Promise<TakenDeposit[]> {
   const taken: TakenDeposit[] = [];
   for (const receipt of receipts) {
-    if ((await lookup.status(receipt.hash)) !== "Success") continue;
+    const status = await lookup.status(receipt.hash);
+    if (status !== "Success" && status !== "Paid") continue;
     const preimage = await lookup.secret(receipt.hash);
     if (preimage && lookup.hashOf(preimage).toLowerCase() === receipt.hash.toLowerCase()) taken.push({ receipt, preimage });
   }

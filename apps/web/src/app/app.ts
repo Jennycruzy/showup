@@ -34,14 +34,18 @@ async function eventPage(event: string) {
 }
 
 /** Looks for a released deposit that was taken anyway; if there is one, says so in red with one button. */
-async function cheatCheck(w: BrowserWallet): Promise<void> {
-  let taken;
-  try {
-    taken = await w.checkTaken();
-  } catch {
-    return;
+async function cheatCheck(w: BrowserWallet, attempts = 8): Promise<boolean> {
+  let taken: Awaited<ReturnType<BrowserWallet["checkTaken"]>> = [];
+  // The secret can take a few seconds to reach the wallet after the payment settles.
+  for (let i = 0; i < attempts && taken.length === 0; i++) {
+    try {
+      taken = await w.checkTaken();
+    } catch {
+      /* try again */
+    }
+    if (taken.length === 0 && i < attempts - 1) await sleep(2000);
   }
-  if (taken.length === 0) return;
+  if (taken.length === 0) return false;
   root.insertAdjacentHTML("afterbegin", `<div class="card" style="border-color:var(--bad)"><p class="big err">This deposit was taken after it was released</p>
     <p>Your wallet kept the release receipt we signed. Publish it with the secret and anyone can check it.</p><button class="primary" id="proof">Publish the proof</button><p id="proof-note" class="soft"></p></div>`);
   (document.getElementById("proof") as HTMLButtonElement).onclick = async (e) => {
@@ -55,6 +59,7 @@ async function cheatCheck(w: BrowserWallet): Promise<void> {
       b.disabled = false;
     }
   };
+  return true;
 }
 
 // ---- /app/lock/{rsvp}: wallet, deposit, locked ----------------------------------------------------------------
@@ -96,9 +101,11 @@ async function lockPage(rsvpId: string) {
           // The receipt is checked and kept before the money is taken back.
           await keepReceipts(v.notices ?? []);
           await w.ready(() => undefined);
+          if (await cheatCheck(w, 1)) return;
           await w.takeBack(v.hash);
         } catch (error) {
           show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p class="err">${esc(failure(error))}</p></div>`);
+          await cheatCheck(w);
           return;
         }
         return finish(v, ((Date.now() - t0) / 1000).toFixed(1));
@@ -189,7 +196,14 @@ async function herePage(event: string) {
     const decided = stateWords(view.state, view.decision, view.refundWaiting);
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">${esc(decided.title)}</p><p>Taking your ${ckb(ev.deposit)} back into your wallet…</p></div>`);
     await keepReceipts(view.notices ?? []);
-    await w.takeBack(view.hash);
+    try {
+      if (await cheatCheck(w, 1)) return;
+      await w.takeBack(view.hash);
+    } catch (error) {
+      show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p class="err">${esc(failure(error))}</p></div>`);
+      await cheatCheck(w);
+      return;
+    }
     const seconds = ((Date.now() - t0) / 1000).toFixed(1);
     for (let i = 0; i < 20 && !view.state.startsWith("released"); i++) {
       await sleep(500);

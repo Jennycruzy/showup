@@ -12,10 +12,11 @@ function lookup(by: Record<string, { status?: string; secret?: string | null }>,
 }
 
 describe("release receipts", () => {
-  it("count as releases only when they say so", () => {
+  it("count as releases when the outcome is a release, whatever started it", () => {
     expect(isRelease(receipt(H1))).toBe(true);
     expect(isRelease(receipt(H1, "claimed_noshow"))).toBe(false);
-    expect(isRelease({ kind: "checked_in", outcome: "released_checkin" })).toBe(false);
+    expect(isRelease({ outcome: "released_checkin" })).toBe(true);
+    expect(isRelease({ outcome: "claimed_late_cancel" })).toBe(false);
   });
 });
 
