@@ -305,14 +305,17 @@ export class BrowserWallet {
   async settlePayouts(): Promise<number> {
     const { client } = this.open_;
     const kept = JSON.parse(local.get("showup-payout-secrets") ?? "{}") as Record<string, string>;
-    let taken = 0;
-    for (const [hash, secret] of Object.entries(kept)) {
-      const p = await client.getPayment({ paymentHash: hash as Hex, direction: "incoming" }).catch(() => null);
-      if (p?.status !== "Received") continue;
-      await client.settleInvoice({ paymentHash: hash as Hex, preimage: secret as Hex }).catch(() => undefined);
-      taken += Number(p.amount / CKB);
-    }
-    return taken;
+    const arrived = (
+      await Promise.all(
+        Object.entries(kept).map(async ([hash, secret]) => {
+          const p = await client.getPayment({ paymentHash: hash as Hex, direction: "incoming" }).catch(() => null);
+          return p?.status === "Received" ? { hash: hash as Hex, secret: secret as Hex, ckb: Number(p.amount / CKB) } : null;
+        }),
+      )
+    ).filter((x) => x !== null);
+    // All the waiting payments are settled together.
+    await Promise.all(arrived.map((a) => client.settleInvoice({ paymentHash: a.hash, preimage: a.secret }).catch(() => undefined)));
+    return arrived.reduce((sum, a) => sum + a.ckb, 0);
   }
 
   async channelBalanceCkb(): Promise<number | null> {

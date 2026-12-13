@@ -18,6 +18,22 @@ Our server follows the published rule. If it ever breaks it, your phone holds th
 
 Our server holds the secret that pays a no-show deposit to the host, and gives it out only by the published rule. Our server could break that rule: a bug, a break-in, or someone running it working with a host. If that ever happens, your phone holds a signed release receipt and the proof that the deposit was taken anyway, and one tap puts both on the host's public record for anyone to check. Your phone also keeps the door pass the host's own device signed when you checked in, so a check-in our server ignored is provable too. If our server disappears, a lock nobody resolves goes back to your wallet when it times out, which took up to about 13 days in our test-network measurements.
 
+## No-show money goes to the people who came
+
+The host picks where the money from no-shows goes: to the guests who came, to the host, or half each (the default). When the grace time ends, the no-shows' deposits are paid to the host's wallet and the host's wallet pays each person who came their share as small payments. A guest whose phone is off gets the share when they open the app. The host's page shows what is owed, sent and paid, and the public page shows how much of the promised shares were paid. The measured times are in the section below.
+
+## If a released deposit is taken anyway
+
+Every release is signed by our server. The guest's wallet checks the signature and keeps the receipt for 30 days. If a released deposit is ever paid out anyway, the wallet says "This deposit was taken after it was released" and one button publishes the receipt and the secret, so anyone can check both. We tested this on the test network with a switch that exists only on our test server and is off.
+
+## Test wallets for judges
+
+The server keeps ten ready test wallets. A judge can take one: it is made on our server, handed to the judge's browser once, and removed from our server in the same request. Your own wallet is always made in your browser.
+
+## A limit we found
+
+One node keeps at most 320 wallets awake at once, and a guest with an open deposit stays awake until the lock ends. So one node carries about 300 guests with open locks at the same time.
+
 ## Measured
 
 <!-- measured:start -->
@@ -32,6 +48,12 @@ Measured on the CKB test network, 22 check-ins one after another, host wallet an
 In a phone-sized browser (390 px) on the hosted app (one run): 116.9 s from choosing a PIN to "Locked, not spent", including test coins and setting up the wallet; 8.8 s from entering the PIN on the door link to the money back, including opening the wallet again.
 
 In a desktop-sized browser (1280 px) on the hosted app (one run): 101.5 s from choosing a PIN to "Locked, not spent", including test coins and setting up the wallet; 12.7 s from entering the PIN on the door link to the money back, including opening the wallet again.
+
+No-show money at an event with 10 guests on the test network (6 came, 4 did not, 2 of those who came had closed their phones): the 4 deposits of 10 CKB went to the host, 18 CKB was shared, 3 CKB each, as 18 small payments of 1 CKB. All payments were sent 124.6 s after the grace time ended; guests with open phones saw their share 140.7 s after it ended; guests with closed phones took theirs 184.7 s after opening the app again.
+
+The run above was slowed by our own keeper, which looked at every old payment on every pass. After that was fixed, a smaller event (5 guests, 3 came, 1 with a closed phone): all 9 payments were sent 40.1 s after the grace time ended, open phones saw their share 45.6 s after it ended, and the closed phone took its share 79.1 s after the app was opened again.
+
+A released deposit that was settled anyway (switch on the test server only): the guest's wallet said so 3.8 s after it was opened, the proof was published, and the host's page counted it (0 before, 1 after).
 
 A lock on the test network, one guest wallet and a host wallet, by how many deposits the host wallet has already held:
 
