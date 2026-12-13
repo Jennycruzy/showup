@@ -29,7 +29,9 @@ Measured on the CKB test network, 22 check-ins one after another, host wallet an
 | The deposit shows "Released" | 1.3 s (fastest 0.1 s, slowest 16.3 s) |
 | The money is back in the guest's wallet | 1.7 s (fastest 0.2 s, slowest 17.0 s) |
 
-In a phone-sized browser on the hosted app (one run): 100.6 s from choosing a PIN to "Locked, not spent", including test coins and setting up the wallet; 17.3 s from entering the PIN on the door link to the money back, including opening the wallet again.
+In a phone-sized browser (390 px) on the hosted app (one run): 116.9 s from choosing a PIN to "Locked, not spent", including test coins and setting up the wallet; 8.8 s from entering the PIN on the door link to the money back, including opening the wallet again.
+
+In a desktop-sized browser (1280 px) on the hosted app (one run): 101.5 s from choosing a PIN to "Locked, not spent", including test coins and setting up the wallet; 12.7 s from entering the PIN on the door link to the money back, including opening the wallet again.
 
 A lock on the test network, one guest wallet and a host wallet, by how many deposits the host wallet has already held:
 
