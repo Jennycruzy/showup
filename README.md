@@ -55,6 +55,8 @@ The run above was slowed by our own keeper, which looked at every old payment on
 
 A host who has closed the app when the grace time ends (3 guests, 2 came, 1 did not): the guests were told "Your share of the no-show money: about 2 CKB. It is paid when the host's wallet opens." Once the host opened the app again, all payments were sent 31.2 s later and both guests saw their share 50.1 s after the host opened it.
 
+The stress proof on the test network, 50 deposits locked at once from 5 guest wallets into the host's wallets (eight deposits each): all 50 were locked, the last 102.7 s after the first payment (middle 87.5 s). 25 checked in at the same moment: each was released 43.5 s (middle) to 43.9 s (slowest) after its check-in, and the guests' wallets had all 25 deposits back 10.4 s after the last release. 25 did not come and were paid to the host 36.4 s (middle) to 47.1 s (slowest) after the grace time ended.
+
 A judge takes one of the ready test wallets in a phone-sized browser: 5.7 s from the tap to "Locked, not spent". Then 5.7 s from entering the PIN on the door link to the money back.
 
 A released deposit that was settled anyway (switch on the test server only): the guest's wallet said so 3.8 s after it was opened, the proof was published, and the host's page counted it (0 before, 1 after).
