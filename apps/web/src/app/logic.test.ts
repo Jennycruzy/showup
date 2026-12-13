@@ -10,6 +10,7 @@ describe("addresses", () => {
     expect(parseRoute("/app/here/ev-1?p=xyz")).toEqual({ page: "here", event: "ev-1" });
     expect(parseRoute("/app/host/ev-1/door")).toEqual({ page: "door", event: "ev-1" });
     expect(parseRoute("/h/host-1/record")).toEqual({ page: "record", host: "host-1" });
+    expect(parseRoute("/real")).toEqual({ page: "real" });
     expect(parseRoute("/proof")).toEqual({ page: "proof" });
     expect(parseRoute("/try")).toEqual({ page: "try" });
     expect(parseRoute("/app/try")).toEqual({ page: "try" });
