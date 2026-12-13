@@ -40,6 +40,14 @@ A lock on the test network, one guest wallet and a host wallet, by how many depo
 | 15 | 4.6 s |
 | 20 | 6.5 s |
 | 25 | 6.3 s |
+
+A lock that nobody resolves does not come back sooner than about 2 days after it was made, because each network hop adds its own safety margin. Three deposits on the test network, asked to last 160, 300 and 480 minutes:
+
+| Asked to last | Locked | Guest's side ends | Time after the lock | Back with the guest |
+|---|---|---|---|---|
+| 160 min | 2026-12-12 16:38 UTC | 2026-12-16 05:58 UTC | 85.3 h | not yet |
+| 300 min | 2026-12-12 16:42 UTC | 2026-12-24 04:22 UTC | 275.7 h | not yet |
+| 480 min | 2026-12-12 16:42 UTC | 2026-12-14 23:22 UTC | 54.7 h | not yet |
 <!-- measured:end -->
 
 ## When a refund waits

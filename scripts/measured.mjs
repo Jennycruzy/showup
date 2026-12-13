@@ -7,6 +7,9 @@ import { join } from "node:path";
 const root = join(import.meta.dirname, "..");
 const door = JSON.parse(readFileSync(join(root, "evidence", "door-testnet.json"), "utf8"));
 const growth = JSON.parse(readFileSync(join(root, "evidence", "wallet-growth.json"), "utf8"));
+const off = JSON.parse(readFileSync(join(root, "evidence", "engine-off-testnet.json"), "utf8"));
+const day = (iso) => iso.replace("T", " ").replace(/:\d\dZ$/, " UTC");
+const hours = (a, b) => `${Math.round((Date.parse(b) - Date.parse(a)) / 360000) / 10} h`;
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
@@ -24,6 +27,12 @@ const lines = [
   "| Deposit number | Lock time |",
   "|---|---|",
   ...growth.test_network_by_deposit_number.map((r) => `| ${r.deposit} | ${secs(r.lock_ms)} |`),
+  "",
+  "A lock that nobody resolves does not come back sooner than about 2 days after it was made, because each network hop adds its own safety margin. Three deposits on the test network, asked to last 160, 300 and 480 minutes:",
+  "",
+  "| Asked to last | Locked | Guest's side ends | Time after the lock | Back with the guest |",
+  "|---|---|---|---|---|",
+  ...off.deposits.map((d) => `| ${d.asked_minutes} min | ${day(d.locked_at)} | ${day(d.guest_side_expiry)} | ${hours(d.locked_at, d.guest_side_expiry)} | ${d.back_with_guest_at ? day(d.back_with_guest_at) : "not yet"} |`),
 ];
 const section = lines.join("\n");
 if (process.argv.includes("--write")) {

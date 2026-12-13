@@ -1,0 +1,9 @@
+{
+  "note": "Three deposits locked on the test network with nobody to release or pay them. Read from the nodes on 13 Dec 2026 00:12 UTC, 453 minutes after the first lock. All three were still waiting then.",
+  "label": "OURS",
+  "deposits": [
+    { "asked_minutes": 160, "locked_at": "2026-12-12T16:38:30Z", "guest_side_expiry": "2026-12-16T05:58:36Z", "host_side_expiry": "2026-12-16T01:58:36Z", "back_with_guest_at": null },
+    { "asked_minutes": 300, "locked_at": "2026-12-12T16:42:31Z", "guest_side_expiry": "2026-12-24T04:22:27Z", "host_side_expiry": "2026-12-16T05:42:29Z", "back_with_guest_at": null },
+    { "asked_minutes": 480, "locked_at": "2026-12-12T16:42:35Z", "guest_side_expiry": "2026-12-14T23:22:31Z", "host_side_expiry": "2026-12-14T19:22:31Z", "back_with_guest_at": null }
+  ]
+}

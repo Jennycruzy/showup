@@ -481,3 +481,30 @@ describe("one slow wallet among several", () => {
     expect(s.store.rsvp(a.id)?.state).toBe("claimed_noshow");
   });
 });
+
+describe("what the nodes really read back", () => {
+  // Read from the nodes on the test network for three deposits asked to last 160, 300 and 480 minutes (12 Dec 2026).
+  const READ_BACK = [
+    { askedMin: 480, lockedAt: Date.parse("2026-12-12T16:42:35Z"), guestSide: Date.parse("2026-12-14T23:22:31Z"), hostSide: Date.parse("2026-12-14T19:22:31Z") },
+    { askedMin: 160, lockedAt: Date.parse("2026-12-12T16:38:30Z"), guestSide: Date.parse("2026-12-16T05:58:36Z"), hostSide: Date.parse("2026-12-16T01:58:36Z") },
+    { askedMin: 300, lockedAt: Date.parse("2026-12-12T16:42:31Z"), guestSide: Date.parse("2026-12-24T04:22:27Z"), hostSide: Date.parse("2026-12-16T05:42:29Z") },
+  ];
+
+  for (const row of READ_BACK) {
+    it(`shows the guest the real expiry, not the ${row.askedMin} minutes that were asked for`, async () => {
+      const s = setup();
+      s.net.legExpiries = async () => [row.hostSide, row.guestSide];
+      const r = await lockOne(s);
+      expect(s.engine.refundBy(r.id)).toBe(row.guestSide);
+      expect(s.engine.refundBy(r.id)).not.toBe(row.lockedAt + row.askedMin * MINUTE);
+      expect(row.guestSide - row.lockedAt).toBeGreaterThan(2 * 24 * HOUR - 6 * HOUR);
+    });
+
+    it(`keeps the hard deadline 12 hours before the shortest leg (${row.askedMin} minutes asked)`, async () => {
+      const s = setup();
+      s.net.legExpiries = async () => [row.hostSide, row.guestSide];
+      const r = await lockOne(s);
+      expect(r.deadline).toBe(Math.min(row.hostSide, row.guestSide) - 12 * HOUR);
+    });
+  }
+});
