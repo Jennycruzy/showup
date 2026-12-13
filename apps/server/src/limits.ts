@@ -20,4 +20,10 @@ export class RateLimit {
     this.seen.set(key, recent);
     return true;
   }
+
+  /** Takes back the last event of a key: used when the thing it allowed did not happen. */
+  release(key: string): void {
+    const list = this.seen.get(key);
+    list?.pop();
+  }
 }

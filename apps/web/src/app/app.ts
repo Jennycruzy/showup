@@ -186,7 +186,7 @@ async function lockPage(rsvpId: string) {
   try {
     if ((await w.balanceCkb()) < 220) {
       say("Getting test coins (TEST money, no value)");
-      await w.getTestCoins();
+      await w.getTestCoins(say);
     }
     await w.ready((t) => mine === currentGeneration() && say(t));
     say("Asking the host for the deposit");

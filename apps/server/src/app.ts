@@ -12,6 +12,8 @@ export interface Deps {
   webDir?: string;
   /** Wallets one connection may fund per day (default 5). */
   faucetPerIpDay?: number;
+  /** New wallets one connection may register per hour (default 30). */
+  registerPerIpHour?: number;
   publicBaseUrl: string;
   network(): Promise<LspNetwork>;
   registerTenant(params: RegisterLspTenantParams): Promise<RegisterLspTenantResult>;
@@ -70,7 +72,7 @@ const lockBody = z.object({
 export function buildApp(deps: Deps): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: true });
   const now = deps.now ?? Date.now;
-  const registerLimit = new RateLimit(30, 3600_000, now);
+  const registerLimit = new RateLimit(deps.registerPerIpHour ?? 30, 3600_000, now);
   const chainLimit = new RateLimit(600, 60_000, now);
   const faucetIpLimit = new RateLimit(deps.faucetPerIpDay ?? 5, 24 * 3600_000, now);
   const faucetLockLimit = new RateLimit(1, 24 * 3600_000, now);
@@ -137,7 +139,11 @@ export function buildApp(deps: Deps): FastifyInstance {
     try {
       const sent = await deps.sendTestCoins(body.data.lock as Script);
       return { ...sent, label: "TEST coins on CKB testnet" };
-    } catch {
+    } catch (error) {
+      console.error("faucet could not send:", String(error).slice(0, 200));
+      // Nothing was sent, so this try does not count against the wallet or the connection.
+      faucetLockLimit.release(body.data.lock.args);
+      faucetIpLimit.release(req.ip);
       return refuse(reply, 502, "NODE_DOWN", "We could not send test coins. Try again in a minute.");
     }
   });

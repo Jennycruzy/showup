@@ -23,12 +23,16 @@ const schema = z.object({
   DATA_PASSWORD: z.string().min(12),
   WEB_DIR: z.string().optional(),
   /** Test coins handed to a new wallet, in CKB. */
+  /** How many new wallets one connection may register per hour. */
+  REGISTER_WALLETS_PER_IP_HOUR: z.coerce.number().int().positive().default(30),
   /** How many wallets one connection may fund per day. */
   FAUCET_WALLETS_PER_IP_DAY: z.coerce.number().int().positive().default(5),
   /** Turns on the cheat-check test: our own deposits that are released get settled anyway. Off everywhere that matters. */
   ATTACK_TEST: z.enum(["0", "1"]).default("0"),
   /** Judge test wallets kept ready. */
   JUDGE_POOL_SIZE: z.coerce.number().int().min(0).max(30).default(10),
+  /** Start putting idle wallets to sleep when this many are awake (the network service allows 320). */
+  JANITOR_THRESHOLD: z.coerce.number().int().min(10).max(1000).default(260),
   FAUCET_AMOUNT_CKB: z.coerce.number().int().positive().default(600),
 });
 

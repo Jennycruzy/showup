@@ -2,7 +2,7 @@
 // A guest and a host can use the same browser; each has its own wallet. A host's wallet also holds the host's door key.
 import { BrowserStorage, fiberlsp } from "fiber-lsp-sdk";
 import type { Hex } from "fiber-lsp-sdk";
-import { CKB, chainProvider, finishRefund, lockDeposit, lockForKey, newSalt, parseNetwork, passwordFromPin, privateKeyFundingWallet, readMeta, rpcCall, writeMeta, type HostWallet, type NetworkJson } from "@showup/wallet";
+import { CKB, WALLET_POLLING, chainProvider, finishRefund, lockDeposit, lockForKey, newSalt, parseNetwork, passwordFromPin, privateKeyFundingWallet, readMeta, rpcCall, writeMeta, type HostWallet, type NetworkJson } from "@showup/wallet";
 import { makeArrivedMark, makeDoorPass, makeHostAuth, newSigningKey, type DoorPass } from "@showup/engine/src/browser.js";
 import { ccc } from "@ckb-ccc/core";
 import { api } from "./api.js";
@@ -114,10 +114,21 @@ export class BrowserWallet {
     return Number(BigInt(r.capacity) / CKB);
   }
 
-  /** Test coins, labelled TEST everywhere they are shown. */
-  async getTestCoins(): Promise<void> {
-    await api("/api/faucet", { lock: this.address });
-    for (let i = 0; i < 60 && (await this.balanceCkb()) === 0; i++) await new Promise((r) => setTimeout(r, 2000));
+  /**
+   * Test coins, labelled TEST everywhere they are shown. A wallet that was already sent coins (the page was opened again before they
+   * arrived) just waits for them: asking twice is not an error.
+   */
+  async getTestCoins(progress: (text: string) => void = () => undefined): Promise<void> {
+    try {
+      await api("/api/faucet", { lock: this.address });
+    } catch (error) {
+      if ((error as { code?: string }).code !== "ALREADY_FUNDED") throw error;
+    }
+    for (let waited = 0; waited < 600 && (await this.balanceCkb()) === 0; waited += 2) {
+      if (waited > 0 && waited % 20 === 0) progress(`Waiting for the test coins to arrive on the network (${waited} s)`);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    if ((await this.balanceCkb()) === 0) throw new Error("The test coins have not arrived yet. Your wallet keeps them; try again in a few minutes.");
   }
 
   private session?: Awaited<ReturnType<BrowserWallet["open"]>>;
@@ -126,7 +137,7 @@ export class BrowserWallet {
     const n = names(this.role);
     const net = parseNetwork(await api<NetworkJson>("/api/network"), `${location.origin}/api/chain-rpc`);
     const storage = new BrowserStorage({ name: n.db, onUnlock: () => this.password });
-    const lsp = new fiberlsp({ storage, chain: chainProvider(net.funding.ckbRpcUrl, { cache: true }), onConfirm: () => true, pollIntervalMs: 700, webSocketPollIntervalMs: 5000 });
+    const lsp = new fiberlsp({ storage, chain: chainProvider(net.funding.ckbRpcUrl, { cache: true }), onConfirm: () => true, ...WALLET_POLLING });
     const saved = local.get(n.tenant);
     const known = saved ? (await lsp.listTenants()).find((t) => t.tenantId === saved) : undefined;
     const tenant =
@@ -146,31 +157,40 @@ export class BrowserWallet {
     return { net, lsp, client: lsp.createClient(tenant.tenantId), restored: !!known };
   }
 
-  /** Opens the wallet and, the first time only, opens its channel. Calls `progress` with a plain sentence. */
+  /**
+   * Opens the wallet and, the first time only, opens its channel. Calls `progress` with a plain sentence.
+   * An opening that fails is started again (up to three times): two wallets opening at once can collide at the network service.
+   */
   async ready(progress: (text: string) => void): Promise<void> {
     progress("Opening your wallet");
     this.session ??= await this.open();
     const { client, net } = this.session;
-    const known = await client.listChannels();
-    // A channel with a deposit in flight reports itself not ready; it is still the wallet's channel.
-    if (known.some(usable)) return;
-    if (known.length > 0) {
-      // The wallet already has its channel; it is catching up after being opened again. Never make a second one.
-      for (let waited = 0; waited < 120; waited += 1) {
-        if ((await client.listChannels()).some(usable)) return;
-        await new Promise((r) => setTimeout(r, 1000));
+    const failed = (c: { failureReason?: string; state?: unknown; closed?: boolean }) => !!c.failureReason || /fail/i.test(String(c.state)) || !!c.closed;
+    let reopen = false;
+    // A channel opened just now is only ready once the wallet has checked its funding; one that was already there may be busy with a deposit.
+    let opened = false;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const known = (await client.listChannels()).filter((c) => !failed(c));
+      // A channel with a deposit in flight reports itself not ready; it is still the wallet's channel.
+      if (known.some(usable)) return;
+      if (known.length === 0 || reopen) {
+        reopen = false;
+        if ((await this.balanceCkb()) < Number(CHANNEL_CKB) + 10) throw new Error("Your wallet needs test coins first.");
+        progress(attempt === 1 ? "Setting up your wallet, once only" : "Setting up your wallet again");
+        opened = true;
+        await client.openChannel({ wallet: privateKeyFundingWallet(net.funding, this.key, CHANNEL_CKB * CKB) });
       }
-      throw new Error("Your wallet is still catching up. Try again in a minute.");
+      // Wait for this channel; a wallet that already has one is only catching up after being opened again.
+      for (let waited = 0; waited < 240; waited += 3) {
+        const now = await client.listChannels();
+        if (now.some((c) => !failed(c) && (opened ? c.ready : usable(c)))) return;
+        if (!now.some((c) => !failed(c))) break; // every opening failed: start again
+        progress(`Setting up your wallet, once only (${waited} s)`);
+        await new Promise((r) => setTimeout(r, 3000));
+        if (waited >= 237) reopen = true; // nothing happened for four minutes: ask for a new opening
+      }
     }
-    if ((await this.balanceCkb()) < Number(CHANNEL_CKB) + 10) throw new Error("Your wallet needs test coins first.");
-    progress("Setting up your wallet, once only");
-    await client.openChannel({ wallet: privateKeyFundingWallet(net.funding, this.key, CHANNEL_CKB * CKB) });
-    for (let waited = 0; ; waited += 3) {
-      const c = (await client.listChannels())[0];
-      if (c?.ready) return;
-      progress(`Setting up your wallet, once only (${waited} s)`);
-      await new Promise((r) => setTimeout(r, 3000));
-    }
+    throw new Error("Your wallet could not be set up. Nothing was charged. Try again in a minute.");
   }
 
   private get open_() {
@@ -183,7 +203,16 @@ export class BrowserWallet {
     const { client, net } = this.open_;
     const channel = (await client.listChannels()).find(usable);
     if (!channel?.channelId) throw new Error("Your wallet is not ready yet.");
-    await lockDeposit(client, { channelId: channel.channelId, invoice, maxFee: CKB, lspPublicKey: net.fiberLsp.nodePublicKey });
+    // The wallet may still be finishing its last step (a new channel, a payment just settled): ask again for up to 30 seconds.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await lockDeposit(client, { channelId: channel.channelId, invoice, maxFee: CKB, lspPublicKey: net.fiberLsp.nodePublicKey });
+        return;
+      } catch (error) {
+        if ((error as { code?: string }).code !== "NOT_READY" || attempt >= 15) throw error;
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
   }
 
   /** Takes a released deposit back into this wallet. */

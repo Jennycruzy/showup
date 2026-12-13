@@ -159,7 +159,7 @@ const keeper = startKeeper(engine, {
     appendFileSync(alertLog, `${line}\n`);
   },
 });
-const janitor = setInterval(() => void sleepIdleWallets({ rpc: node, threshold: 52, keep: () => new Set([...keepAwake, ...oursHosts.tenantIds()]), log: (t) => console.log(t) }).catch((e) => console.error("janitor:", String(e))), 30_000);
+const janitor = setInterval(() => void sleepIdleWallets({ rpc: node, threshold: config.JANITOR_THRESHOLD, keep: () => new Set([...keepAwake, ...oursHosts.tenantIds()]), log: (t) => console.log(t) }).catch((e) => console.error("janitor:", String(e))), 30_000);
 let closing: Promise<void> | undefined;
 const shutDown = () => {
   closing ??= (async () => {
@@ -177,6 +177,7 @@ process.on("SIGINT", shutDown);
 const app = buildApp({
   webDir: config.WEB_DIR,
   faucetPerIpDay: config.FAUCET_WALLETS_PER_IP_DAY,
+  registerPerIpHour: config.REGISTER_WALLETS_PER_IP_HOUR,
   publicBaseUrl: config.PUBLIC_BASE_URL,
   network,
   registerTenant: (params) => debugRegisterTenant({ rpcUrl: config.LSP_RPC_URL, token: config.LSP_BISCUIT, params }),

@@ -235,3 +235,26 @@ describe("test coins", () => {
     expect((await ask(roomy, 9)).statusCode).toBe(429);
   });
 });
+
+describe("test coins that could not be sent", () => {
+  it("do not count against the wallet, so it can ask again", async () => {
+    let fail = true;
+    const app = buildApp(deps({ async sendTestCoins() { if (fail) throw new Error("pool rejected"); return { txHash: "0xfeed", amountCkb: 600 }; } }));
+    const ask = () => app.inject({ method: "POST", url: "/api/faucet", payload: { lock } });
+    expect((await ask()).statusCode).toBe(502);
+    fail = false;
+    expect((await ask()).statusCode).toBe(200);
+    expect((await ask()).statusCode).toBe(429);
+  });
+});
+
+describe("new wallets", () => {
+  const register = (app: ReturnType<typeof buildApp>) => app.inject({ method: "POST", url: "/api/tenants/register", payload: proof });
+  it("are limited per connection per hour, and the limit is a setting", async () => {
+    const app = buildApp(deps({ registerPerIpHour: 3 }));
+    for (let i = 0; i < 3; i++) expect((await register(app)).statusCode).toBe(200);
+    const refused = await register(app);
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json().message).toMatch(/Too many tries/);
+  });
+});
