@@ -1,6 +1,7 @@
 // The hosted app: the guest's spot and deposit (J3), the door check-in and money back (J5), and the host's screens.
 import { api } from "./api.js";
 import { renderHost } from "./host.js";
+import { proofPage } from "./proof.js";
 import { recordPage } from "./record.js";
 import { currentGeneration, esc, lap, failure, go, header, needWallet, nextGeneration, root, setRenderer, show, sleep, store, wallets } from "./shell.js";
 import type { BrowserWallet } from "./wallet.js";
@@ -382,6 +383,7 @@ async function render() {
     else if (route.page === "rsvp") await rsvpPage(route.rsvp);
     else if (route.page === "try") await tryPage();
     else if (route.page === "record") await recordPage(route.host);
+    else if (route.page === "proof") await proofPage();
     else show(`${header()}<h1>SHOWUP</h1><p>RSVP deposits on Fiber. Open an event link to hold a spot.</p>`);
   } catch (error) {
     show(`${header()}<h1>SHOWUP</h1><div class="card"><p class="err">${esc(failure(error))}</p></div>`);
