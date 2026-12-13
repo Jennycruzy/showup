@@ -216,7 +216,14 @@ const recorder = new Recorder(store, async (root, previous) => {
   // The record key pays for its cells with test coins from the faucet, the first time and whenever it runs low.
   const lock = (await recordSigner.getRecommendedAddressObj()).script;
   if ((await recordSigner.getBalance()) < 400n * CKB) await faucet.send({ code_hash: lock.codeHash, hash_type: lock.hashType, args: lock.args } as never, 800);
-  return publishRoot(recordClient, recordSigner, root, previous);
+  const cell = await publishRoot(recordClient, recordSigner, root, previous);
+  // The next day's cell spends this one, so wait until the chain has it.
+  for (let i = 0; i < 60; i++) {
+    const found = await recordClient.getTransaction(cell.txHash).catch(() => undefined);
+    if (found?.status === "committed") break;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  return cell;
 });
 registerRecordRoutes(app, store, recorder, { adminKey: config.ADMIN_KEY });
 const recordTimer = setInterval(() => void recorder.catchUp().then((done) => done.length && console.log(`record: wrote ${done.length} day(s)`)).catch((e) => console.error("record:", String(e).slice(0, 160))), 5 * 60_000);

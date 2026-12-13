@@ -1,0 +1,7 @@
+{
+  "host": "ours-pay10",
+  "verdict": "Matches the chain: 10 rows hash to the root in the cell.",
+  "matches": true,
+  "cell_tx": "0x66f25c76b22048113d288d7b797891ec6fee98b9f451a508f79d75ffdf800562",
+  "note": "The rows of host ours-pay10 for 2026-12-13 (10 deposits, label OURS) were hashed into this cell on the CKB test network; the page re-hashed them in a real browser and compared them with the cell read from the chain."
+}
