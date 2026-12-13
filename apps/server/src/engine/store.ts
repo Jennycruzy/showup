@@ -68,6 +68,22 @@ export function canMove(from: RsvpState, to: RsvpState): boolean {
 export class Store {
   constructor(readonly db: DatabaseSync) {}
 
+  hostByApiKey(keyHash: string): { id: string } | undefined {
+    return this.db.prepare("select id from hosts where api_key_hash = ?").get(keyHash) as unknown as { id: string } | undefined;
+  }
+
+  setApiKey(hostId: string, keyHash: string): void {
+    this.db.prepare("update hosts set api_key_hash = ? where id = ?").run(keyHash, hostId);
+  }
+
+  setWebhook(hostId: string, url: string | null): void {
+    this.db.prepare("update hosts set webhook_url = ? where id = ?").run(url, hostId);
+  }
+
+  webhookOf(hostId: string): string | null {
+    return (this.db.prepare("select webhook_url from hosts where id = ?").get(hostId) as unknown as { webhook_url: string | null } | undefined)?.webhook_url ?? null;
+  }
+
   setHostWallet(id: string, sealed: string | null): void {
     this.db.prepare("update hosts set wallet_ref = ? where id = ?").run(sealed, id);
   }
@@ -124,7 +140,23 @@ export class Store {
    * Moves a deposit to a new state and writes the log row in the same transaction.
    * Repeating a move that already happened changes nothing and says so, so every caller can be run twice safely.
    */
+  /** Told after every move of a deposit that really happened (for webhooks). Never allowed to stop the move. */
+  onMove?: (rsvp: RsvpRow, from: RsvpState) => void;
+
   move(id: string, to: RsvpState, actor: string, reason: string, at: number, nodeResp?: unknown, extra: Partial<Pick<RsvpRow, "deadline" | "locked_at">> = {}): { changed: boolean; from: RsvpState } {
+    const result = this.moveNow(id, to, actor, reason, at, nodeResp, extra);
+    if (result.changed) {
+      try {
+        const row = this.rsvp(id);
+        if (row) this.onMove?.(row, result.from);
+      } catch {
+        /* a listener never stops a deposit from moving */
+      }
+    }
+    return result;
+  }
+
+  private moveNow(id: string, to: RsvpState, actor: string, reason: string, at: number, nodeResp?: unknown, extra: Partial<Pick<RsvpRow, "deadline" | "locked_at">> = {}): { changed: boolean; from: RsvpState } {
     return transaction(this.db, () => {
       const row = this.rsvp(id);
       if (!row) throw new Error(`no such RSVP: ${id}`);

@@ -8,6 +8,7 @@ create table if not exists hosts (
   door_pub text not null,
   wallet_ref text,
   api_key_hash text,
+  webhook_url text,
   ours integer not null default 0,
   created integer not null
 );
@@ -113,6 +114,16 @@ create table if not exists record_cells (
   created integer not null,
   primary key (host, day)
 );
+create table if not exists webhook_log (
+  id integer primary key autoincrement,
+  host text not null,
+  rsvp text not null,
+  state text not null,
+  url text not null,
+  status text not null,
+  attempts integer not null,
+  at integer not null
+);
 create table if not exists proofs (
   hash text primary key,
   rsvp text not null references rsvps(id),
@@ -172,6 +183,7 @@ const ADDED: [table: string, column: string, definition: string][] = [
   ["rsvps", "came", "integer not null default 0"],
   ["events", "noshow_to", "text not null default 'half'"],
   ["rsvps", "recv", "integer"],
+  ["hosts", "webhook_url", "text"],
   ["payouts", "recv", "integer not null default 0"],
 ];
 

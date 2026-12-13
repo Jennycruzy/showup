@@ -15,6 +15,8 @@ import { LspPorts } from "./engine/lsp-ports.js";
 import { Store } from "./engine/store.js";
 import { openToken, registerEngineRoutes } from "./engine-routes.js";
 import { registerProofRoutes } from "./proofs.js";
+import { registerV1Routes } from "./v1-routes.js";
+import { Webhooks } from "./webhooks.js";
 import { ProofRunner, type ProofPayer } from "./proof-run.js";
 import { registerProofRunRoutes } from "./proof-routes.js";
 import { Recorder } from "./record.js";
@@ -217,6 +219,10 @@ const app = buildApp({
 });
 
 registerProofRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY));
+// Other systems: a key to book with, and signed messages at every change.
+new Webhooks(store, { signKey: config.ENGINE_SIGN_KEY }).attach();
+registerV1Routes(app, engine, { publicBaseUrl: config.PUBLIC_BASE_URL });
+
 // The host's public record: once a day the day's rows are hashed into a CKB cell.
 const recordClient = new ccc.ClientPublicTestnet({ url: config.CKB_RPC_URL, fallbacks: [] });
 const recordSigner = config.RECORD_KEY_FILE ? new ccc.SignerCkbPrivateKey(recordClient, readFileSync(config.RECORD_KEY_FILE, "utf8").trim()) : undefined;
