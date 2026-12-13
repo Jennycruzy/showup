@@ -7,20 +7,24 @@ import { join } from "node:path";
 const root = join(import.meta.dirname, "..");
 const door = JSON.parse(readFileSync(join(root, "evidence", "door-testnet.json"), "utf8"));
 const growth = JSON.parse(readFileSync(join(root, "evidence", "wallet-growth.json"), "utf8"));
+const app = JSON.parse(readFileSync(join(root, "evidence", "guestapp-testnet.json"), "utf8"));
 const off = JSON.parse(readFileSync(join(root, "evidence", "engine-off-testnet.json"), "utf8"));
 const day = (iso) => iso.replace("T", " ").replace(/:\d\dZ$/, " UTC");
 const hours = (a, b) => `${Math.round((Date.parse(b) - Date.parse(a)) / 360000) / 10} h`;
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
+const stat = (xs) => `${secs(median(xs))} (fastest ${secs(Math.min(...xs))}, slowest ${secs(Math.max(...xs))})`;
 const lines = [
-  "Measured on the CKB test network, three guests in a row, host wallet and guest wallets open:",
+  `Measured on the CKB test network, ${door.length} check-ins one after another, host wallet and guest wallets open:`,
   "",
-  "| Step | Time |",
+  "| Step | Middle value |",
   "|---|---|",
-  `| The check-in is answered with the decision and a signed notice | ${secs(Math.min(...door.map((r) => r.answered_ms)))} to ${secs(Math.max(...door.map((r) => r.answered_ms)))} |`,
-  `| The deposit shows "Released" | ${secs(Math.min(...door.map((r) => r.released_state_ms)))} to ${secs(Math.max(...door.map((r) => r.released_state_ms)))} (middle: ${secs(median(door.map((r) => r.released_state_ms)))}) |`,
-  `| The money is back in the guest's wallet | ${secs(Math.min(...door.map((r) => r.total_ms)))} to ${secs(Math.max(...door.map((r) => r.total_ms)))} (middle: ${secs(median(door.map((r) => r.total_ms)))}) |`,
+  `| The check-in is answered with the decision and a signed notice | ${stat(door.map((r) => r.answered_ms))} |`,
+  `| The deposit shows "Released" | ${stat(door.map((r) => r.released_state_ms))} |`,
+  `| The money is back in the guest's wallet | ${stat(door.map((r) => r.total_ms))} |`,
+  "",
+  `In a phone-sized browser on the hosted app (one run): ${secs((app["locked, not spent"] - app["wallet made"]) * 1000)} from choosing a PIN to "Locked, not spent", including test coins and setting up the wallet; ${secs(app.pin_to_money_back_s * 1000)} from entering the PIN on the door link to the money back, including opening the wallet again.`,
   "",
   "A lock on the test network, one guest wallet and a host wallet, by how many deposits the host wallet has already held:",
   "",

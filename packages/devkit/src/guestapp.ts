@@ -32,7 +32,14 @@ const browser = await chromium.launch();
 const phone = await browser.newContext({ viewport: { width: 390, height: 800 }, userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36" });
 const page = await phone.newPage();
 page.on("pageerror", (e) => console.log("page error:", e.message));
+page.on("console", (m) => m.type() === "error" && console.log("console:", m.text().slice(0, 200)));
 const text = () => page.locator("main").innerText();
+// The wallet lives only in this browser: on a failure its state is saved (when KEEP_STATE is set) so the test money can be recovered.
+process.on("uncaughtException", async (error) => {
+  if (process.env.KEEP_STATE) await phone.storageState({ path: process.env.KEEP_STATE, indexedDB: true }).catch(() => undefined);
+  console.error(error);
+  process.exit(1);
+});
 
 await page.goto(`${base}/e/${eventId}`);
 await page.getByRole("button", { name: "Hold my spot" }).click();
@@ -57,11 +64,17 @@ await page.goto(doorLink(base, pass));
 await page.getByLabel("PIN").fill("123456");
 const scanned = Date.now();
 await page.getByRole("button", { name: "Open my wallet" }).click();
-await page.getByText(/Released\. 10 CKB is back/).waitFor({ timeout: 120_000 });
+try {
+  await page.getByText(/Released\. 10 CKB is back/).waitFor({ timeout: 120_000 });
+} catch (error) {
+  console.log("the screen says:\n" + (await text()));
+  throw error;
+}
 out.pin_to_money_back_s = Math.round((Date.now() - scanned) / 100) / 10;
 mark("released, money back");
 out.released_screen = await text();
 console.log(out.released_screen);
+if (process.env.KEEP_STATE) await phone.storageState({ path: process.env.KEEP_STATE, indexedDB: true });
 await browser.close();
 const dir = process.env.PROBE_RECORD_DIR ?? tmpdir();
 mkdirSync(dir, { recursive: true });

@@ -2,49 +2,133 @@
   {
     "guest": "door-1",
     "answered_ms": 66,
-    "decision": "released_checkin",
     "released_state_ms": 1246,
-    "guest_wallet_ms": 1183,
-    "total_ms": 1148,
-    "steps": {
-      "cancelled": true,
-      "ms": {
-        "cancelAtLsp": 6,
-        "hostWallet": 0,
-        "confirm": 0
-      }
-    }
+    "total_ms": 1148
   },
   {
     "guest": "door-2",
     "answered_ms": 43,
-    "decision": "released_checkin",
     "released_state_ms": 1212,
-    "guest_wallet_ms": 1357,
-    "total_ms": 1350,
-    "steps": {
-      "cancelled": true,
-      "ms": {
-        "cancelAtLsp": 14,
-        "hostWallet": 0,
-        "confirm": 0
-      }
-    }
+    "total_ms": 1350
   },
   {
     "guest": "door-3",
     "answered_ms": 87,
-    "decision": "released_checkin",
     "released_state_ms": 1324,
-    "guest_wallet_ms": 1576,
-    "total_ms": 1658,
-    "steps": {
-      "cancelled": true,
-      "ms": {
-        "cancelAtLsp": 10,
-        "hostWallet": 0,
-        "confirm": 0
-      }
-    }
+    "total_ms": 1658
+  },
+  {
+    "guest": "door-1",
+    "answered_ms": 71,
+    "released_state_ms": 75,
+    "total_ms": 787
+  },
+  {
+    "guest": "door-1",
+    "answered_ms": 346,
+    "released_state_ms": 445,
+    "total_ms": 405
+  },
+  {
+    "guest": "door-1",
+    "answered_ms": 320,
+    "released_state_ms": 381,
+    "total_ms": 364
+  },
+  {
+    "guest": "door-1",
+    "answered_ms": 51,
+    "released_state_ms": 180,
+    "total_ms": 179
+  },
+  {
+    "guest": "door-1",
+    "answered_ms": 273,
+    "released_state_ms": 748,
+    "total_ms": 384
+  },
+  {
+    "guest": "door-2",
+    "answered_ms": 80,
+    "released_state_ms": 139,
+    "total_ms": 484
+  },
+  {
+    "guest": "door-2",
+    "answered_ms": 423,
+    "released_state_ms": 500,
+    "total_ms": 558
+  },
+  {
+    "guest": "door-2",
+    "answered_ms": 106,
+    "released_state_ms": 142,
+    "total_ms": 361
+  },
+  {
+    "guest": "door-2",
+    "answered_ms": 674,
+    "released_state_ms": 877,
+    "total_ms": 925
+  },
+  {
+    "guest": "door-2",
+    "answered_ms": 688,
+    "released_state_ms": 16270,
+    "total_ms": 16964
+  },
+  {
+    "guest": "door-3",
+    "answered_ms": 158,
+    "released_state_ms": 9381,
+    "total_ms": 9765
+  },
+  {
+    "guest": "door-3",
+    "answered_ms": 181,
+    "released_state_ms": 7836,
+    "total_ms": 8273
+  },
+  {
+    "guest": "door-3",
+    "answered_ms": 183,
+    "released_state_ms": 7480,
+    "total_ms": 7545
+  },
+  {
+    "guest": "door-3",
+    "answered_ms": 258,
+    "released_state_ms": 7462,
+    "total_ms": 7632
+  },
+  {
+    "guest": "door-3",
+    "answered_ms": 251,
+    "released_state_ms": 5715,
+    "total_ms": 6180
+  },
+  {
+    "guest": "door-4",
+    "answered_ms": 179,
+    "released_state_ms": 6792,
+    "total_ms": 6958
+  },
+  {
+    "guest": "door-4",
+    "answered_ms": 1231,
+    "released_state_ms": 7998,
+    "total_ms": 6882
+  },
+  {
+    "guest": "door-4",
+    "answered_ms": 2112,
+    "released_state_ms": 9593,
+    "total_ms": 8846
+  },
+  {
+    "guest": "door-4",
+    "answered_ms": 129,
+    "released_state_ms": 8396,
+    "total_ms": 8435
   }
 ]
