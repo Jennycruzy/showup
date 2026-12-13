@@ -13,7 +13,8 @@ id showup >/dev/null 2>&1 || useradd --system --home-dir /opt/showup --shell /us
 install -d -m 755 "$APP"
 rsync -a --delete --exclude node_modules --exclude .git --exclude '*.env' "$ROOT/" "$APP/"
 (cd "$APP" && pnpm install --frozen-lockfile --prod=false >/dev/null)
-(cd "$APP" && pnpm --filter @showup/web build >/dev/null 2>&1 || true)
+(cd "$APP" && pnpm --filter @showup/web build >/dev/null 2>&1) || { echo "the web app did not build" >&2; exit 1; }
+[ -s "$APP/apps/web/dist/app/index.html" ] || { echo "the web app has no app page" >&2; exit 1; }
 
 install -d -m 700 -o showup -g showup /opt/showup/data
 install -d -m 700 -o showup -g showup /opt/showup/keys
@@ -52,3 +53,12 @@ systemctl daemon-reload
 systemctl enable showup-server.service
 systemctl restart showup-server.service
 echo "showup-server installed"
+
+# Ask the hosted site what a visitor would ask. The server and the keeper need a few seconds to come up, so ask again for a minute.
+SITE="$(grep ^PUBLIC_BASE_URL= /etc/showup/server.env | cut -d= -f2-)"
+for _ in $(seq 1 20); do
+  if node "$ROOT/scripts/smoke-live.mjs" "$SITE" >/tmp/showup-smoke.txt 2>&1; then cat /tmp/showup-smoke.txt; exit 0; fi
+  sleep 3
+done
+cat /tmp/showup-smoke.txt
+exit 1
