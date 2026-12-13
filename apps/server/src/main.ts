@@ -170,6 +170,7 @@ process.on("SIGINT", shutDown);
 
 const app = buildApp({
   webDir: config.WEB_DIR,
+  faucetPerIpDay: config.FAUCET_WALLETS_PER_IP_DAY,
   publicBaseUrl: config.PUBLIC_BASE_URL,
   network,
   registerTenant: (params) => debugRegisterTenant({ rpcUrl: config.LSP_RPC_URL, token: config.LSP_BISCUIT, params }),

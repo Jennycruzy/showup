@@ -23,6 +23,8 @@ const schema = z.object({
   DATA_PASSWORD: z.string().min(12),
   WEB_DIR: z.string().optional(),
   /** Test coins handed to a new wallet, in CKB. */
+  /** How many wallets one connection may fund per day. */
+  FAUCET_WALLETS_PER_IP_DAY: z.coerce.number().int().positive().default(5),
   FAUCET_AMOUNT_CKB: z.coerce.number().int().positive().default(600),
 });
 

@@ -10,6 +10,8 @@ import { RateLimit } from "./limits.js";
 /** Everything the routes need from the outside, so tests can replace it. */
 export interface Deps {
   webDir?: string;
+  /** Wallets one connection may fund per day (default 5). */
+  faucetPerIpDay?: number;
   publicBaseUrl: string;
   network(): Promise<LspNetwork>;
   registerTenant(params: RegisterLspTenantParams): Promise<RegisterLspTenantResult>;
@@ -70,7 +72,7 @@ export function buildApp(deps: Deps): FastifyInstance {
   const now = deps.now ?? Date.now;
   const registerLimit = new RateLimit(30, 3600_000, now);
   const chainLimit = new RateLimit(600, 60_000, now);
-  const faucetIpLimit = new RateLimit(5, 24 * 3600_000, now);
+  const faucetIpLimit = new RateLimit(deps.faucetPerIpDay ?? 5, 24 * 3600_000, now);
   const faucetLockLimit = new RateLimit(1, 24 * 3600_000, now);
 
   const refuse = (reply: { code: (n: number) => { send: (b: unknown) => unknown } }, code: number, name: string, message: string) =>
@@ -173,7 +175,8 @@ export function buildApp(deps: Deps): FastifyInstance {
     void app.register(fastifyStatic, { root: deps.webDir, wildcard: false });
     // The app's addresses (/e/..., /app/...) all open the one app page; it reads the address itself.
     app.setNotFoundHandler(async (req, reply) => {
-      const path = req.url.split("?")[0] ?? "";
+      const [path = "", query] = req.url.split("?");
+      if (req.method === "GET" && path === "/app") return reply.redirect(`/app/${query ? `?${query}` : ""}`, 301);
       if (req.method === "GET" && existsSync(`${deps.webDir}/app/index.html`) && (path.startsWith("/app/") || path.startsWith("/e/"))) return reply.sendFile("app/index.html");
       return reply.code(404).send({ error: "NOT_FOUND", message: "There is nothing at that address." });
     });

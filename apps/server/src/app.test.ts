@@ -207,11 +207,31 @@ describe("the app's addresses", () => {
     }
   });
 
+  it("send /app to /app/", async () => {
+    const res = await app().inject({ url: "/app" });
+    expect(res.statusCode).toBe(301);
+    expect(res.headers.location).toBe("/app/");
+    expect((await app().inject({ url: "/app?x=1" })).headers.location).toBe("/app/?x=1");
+    expect((await app().inject({ url: "/app/" })).statusCode).toBe(200);
+  });
+
   it("leave the front page and unknown addresses alone", async () => {
     expect((await app().inject({ url: "/" })).body).toBe("<p>front</p>");
     const res = await app().inject({ url: "/api/nothing-here" });
     expect(res.statusCode).toBe(404);
     expect(res.json()).toMatchObject({ error: "NOT_FOUND" });
     expect((await app().inject({ url: "/other" })).statusCode).toBe(404);
+  });
+});
+
+describe("test coins", () => {
+  const ask = (app: ReturnType<typeof buildApp>, n: number) => app.inject({ method: "POST", url: "/api/faucet", payload: { lock: { ...lock, args: `0x${n.toString(16).padStart(40, "0")}` } } });
+  it("go to five wallets per connection a day, unless the limit is set higher", async () => {
+    const app = buildApp(deps());
+    for (let i = 1; i <= 5; i++) expect((await ask(app, i)).statusCode).toBe(200);
+    expect((await ask(app, 6)).statusCode).toBe(429);
+    const roomy = buildApp(deps({ faucetPerIpDay: 8 }));
+    for (let i = 1; i <= 8; i++) expect((await ask(roomy, i)).statusCode).toBe(200);
+    expect((await ask(roomy, 9)).statusCode).toBe(429);
   });
 });
