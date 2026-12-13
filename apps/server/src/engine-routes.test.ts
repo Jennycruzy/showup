@@ -79,6 +79,74 @@ describe("the host's guest list", () => {
   });
 });
 
+describe("sharing no-show money", () => {
+  async function twoGuests(s: Awaited<ReturnType<typeof setup>>) {
+    const ids: string[] = [];
+    for (const g of ["came", "noshow"]) {
+      const r = (await post(s, "/api/events/e1/rsvp", { guestRef: g, label: "OURS" })).json();
+      const prep = (await post(s, `/api/rsvps/${r.id}/prepare`)).json();
+      s.net.make(prep.hash);
+      await post(s, "/api/hosts/h1/tasks/done", { rsvp: r.id, kind: "invoice", invoice: `inv-${g}` }, s.auth());
+      s.net.guestPays(prep.hash);
+      await post(s, `/api/rsvps/${r.id}/paid`);
+      ids.push(r.id);
+    }
+    return ids as [string, string];
+  }
+  const ready = (sizes = [1, 1, 5]) => ({ invoices: sizes.map((amount, i) => ({ amount, invoice: `invoice-${amount}-${i}-xxxxxxxx`, hash: `0x${(amount * 100 + i).toString(16).padStart(64, "0")}` })) });
+
+  it("takes ready invoices only from a guest who came", async () => {
+    const s = await setup();
+    const [came, noshow] = await twoGuests(s);
+    expect((await post(s, `/api/rsvps/${came}/payout-invoices`, ready())).statusCode).toBe(409);
+    s.clock.now = START + 5 * MINUTE;
+    await post(s, `/api/rsvps/${came}/checkin`, { pass: makeDoorPass("e1", s.clock.now, door.secretKey) });
+    const ok = await post(s, `/api/rsvps/${came}/payout-invoices`, ready());
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().added).toBe(3);
+    expect((await post(s, `/api/rsvps/${came}/payout-invoices`, { invoices: [{ amount: 7, invoice: "x".repeat(20), hash: `0x${"1".repeat(64)}` }] })).statusCode).toBe(400);
+    expect((await post(s, `/api/rsvps/${noshow}/payout-invoices`, ready())).statusCode).toBe(409);
+    expect((await post(s, "/api/rsvps/nope/payout-invoices", ready())).statusCode).toBe(400);
+  });
+
+  it("shows the split and gives the host's wallet the payments after the no-show's deposit is settled", async () => {
+    const s = await setup();
+    const [came, noshow] = await twoGuests(s);
+    s.clock.now = START + 5 * MINUTE;
+    await post(s, `/api/rsvps/${came}/checkin`, { pass: makeDoorPass("e1", s.clock.now, door.secretKey) });
+    s.net.hostCancels(s.engine.store.rsvp(came)!.hash);
+    await post(s, "/api/hosts/h1/tasks/done", { rsvp: came, kind: "cancel" }, s.auth());
+    await post(s, `/api/rsvps/${came}/payout-invoices`, ready([5, 5, 1, 1, 1]));
+    s.clock.now = START + HOUR;
+    await s.engine.tick(); // the no-show is decided; the host's wallet has to settle it
+    expect((await s.app.inject({ url: "/api/events/e1/payouts" })).json()).toMatchObject({ planned: false });
+    const tasks = (await s.app.inject({ url: "/api/hosts/h1/tasks", headers: s.auth() })).json();
+    const settle = tasks.tasks.find((t: { kind: string }) => t.kind === "settle");
+    expect(settle).toBeTruthy();
+    s.net.hostSettles(s.engine.store.rsvp(noshow)!.hash);
+    await post(s, "/api/hosts/h1/tasks/done", { rsvp: noshow, kind: "settle" }, s.auth());
+    await s.engine.tick();
+    const split = (await s.app.inject({ url: "/api/events/e1/payouts" })).json();
+    expect(split).toMatchObject({ planned: true, mode: "half", pool: 300, attendees: 1, each: 150, hostPart: 150 });
+    const after = (await s.app.inject({ url: "/api/hosts/h1/tasks", headers: s.auth() })).json();
+    expect(after.payouts.reduce((t: number, p: { amount: number }) => t + p.amount, 0)).toBe(13); // only 13 CKB of ready invoices
+    expect(split.owed).toBe(150);
+    const first = after.payouts[0];
+    expect((await post(s, "/api/hosts/h1/payouts/done", { id: first.id }, s.auth())).json().ok).toBe(true);
+    expect((await post(s, "/api/hosts/h1/payouts/done", { id: first.id }, s.auth())).json().ok).toBe(false);
+    expect((await s.app.inject({ url: `/api/rsvps/${came}` })).json().payout.amount).toBe(150);
+    expect((await s.app.inject({ url: "/api/hosts/h1/public" })).json().splits.events).toBe(1);
+  });
+
+  it("takes the setting when the event is made, and shows it", async () => {
+    const s = await setup();
+    await post(s, "/api/hosts/h1/events", { id: "e3", title: "Mine", start: START, spots: 2, deposit: 5, graceMin: 10, freeCancelH: 0, noShowTo: "came" }, s.auth());
+    expect((await s.app.inject({ url: "/api/events/e3" })).json().noShowTo).toBe("came");
+    expect((await s.app.inject({ url: "/api/events/e1" })).json().noShowTo).toBe("half");
+    expect((await post(s, "/api/hosts/h1/events", { id: "e4", title: "x", start: START, spots: 2, deposit: 5, graceMin: 10, freeCancelH: 0, noShowTo: "everyone" }, s.auth())).statusCode).toBe(400);
+  });
+});
+
 describe("a guest's journey", () => {
   it("books, prepares, pays, locks and checks in", async () => {
     const s = await setup();

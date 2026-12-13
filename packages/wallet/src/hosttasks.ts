@@ -4,9 +4,21 @@ export type HostTask =
   | { rsvp: string; kind: "cancel"; hash: string; since: number }
   | { rsvp: string; kind: "settle"; hash: string; secret: string; since: number };
 
+/** One small payment to an attendee: their own ready-made invoice. */
+export interface PayoutTask {
+  id: number;
+  rsvp: string;
+  amount: number;
+  invoice: string;
+  hash: string;
+}
+
 export interface HostTaskApi {
   tasks(): Promise<HostTask[]>;
   done(rsvp: string, kind: HostTask["kind"], invoice?: string): Promise<void>;
+  /** The no-show money owed to attendees, ready to pay. Absent for a host that does not share. */
+  payouts?(): Promise<PayoutTask[]>;
+  payoutDone?(id: number): Promise<void>;
 }
 
 export type TakenState = "taken" | "not_yet" | "gone";
@@ -17,12 +29,15 @@ export interface HostWallet {
   state(hash: string): Promise<TakenState>;
   settle(hash: string, secret: string): Promise<void>;
   cancel(hash: string): Promise<void>;
+  /** Pays an attendee's ready invoice. Checks that the invoice asks for exactly this amount and refuses otherwise. */
+  pay?(invoice: string, amountCkb: number, hash: string): Promise<void>;
 }
 
 export interface TaskReport {
   invoices: number;
   cancels: number;
   settles: number;
+  payouts: number;
   /** Tasks left for the next round, with the plain reason. */
   waiting: { rsvp: string; kind: string; why: string }[];
 }
@@ -32,7 +47,7 @@ export interface TaskReport {
  * transfer, never before, because a wallet refuses a transfer for an invoice that is already cancelled.
  */
 export async function processHostTasks(api: HostTaskApi, wallet: HostWallet): Promise<TaskReport> {
-  const report: TaskReport = { invoices: 0, cancels: 0, settles: 0, waiting: [] };
+  const report: TaskReport = { invoices: 0, cancels: 0, settles: 0, payouts: 0, waiting: [] };
   const tasks = await api.tasks();
   // Invoices first, so guests can lock; then the decisions.
   const order = { invoice: 0, settle: 1, cancel: 2 } as const;
@@ -60,6 +75,18 @@ export async function processHostTasks(api: HostTaskApi, wallet: HostWallet): Pr
       }
     } catch (error) {
       report.waiting.push({ rsvp: task.rsvp, kind: task.kind, why: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  // The no-show money goes out after the deposits are settled: the engine only lists these once the money has arrived.
+  if (api.payouts && api.payoutDone && wallet.pay) {
+    for (const p of await api.payouts()) {
+      try {
+        await wallet.pay(p.invoice, p.amount, p.hash);
+        await api.payoutDone(p.id);
+        report.payouts++;
+      } catch (error) {
+        report.waiting.push({ rsvp: p.rsvp, kind: "payout", why: error instanceof Error ? error.message : String(error) });
+      }
     }
   }
   return report;

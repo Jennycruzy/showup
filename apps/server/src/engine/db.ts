@@ -27,6 +27,7 @@ create table if not exists events (
   lock_close_min integer not null default 240,
   door_open_min integer not null default 180,
   label text not null default 'PUBLIC' check (label in ('OURS','JUDGE','PUBLIC')),
+  noshow_to text not null default 'half',
   status text not null default 'active' check (status in ('active','cancelled')),
   created integer not null
 );
@@ -46,6 +47,7 @@ create table if not exists rsvps (
   pending_since integer,
   locked_at integer,
   refund_by integer,
+  came integer not null default 0,
   decided_at integer,
   created integer not null
 );
@@ -66,6 +68,36 @@ create table if not exists notices (
   kind text not null,
   body_json text not null,
   at integer not null
+);
+create table if not exists payout_invoices (
+  id integer primary key autoincrement,
+  rsvp text not null references rsvps(id),
+  amount integer not null,
+  invoice text not null,
+  hash text not null unique,
+  used integer not null default 0,
+  created integer not null
+);
+create table if not exists payouts (
+  id integer primary key autoincrement,
+  event text not null,
+  rsvp text not null references rsvps(id),
+  amount integer not null,
+  hash text unique,
+  invoice text,
+  state text not null check (state in ('owed','sent','paid')),
+  created integer not null,
+  sent_at integer,
+  paid_at integer
+);
+create table if not exists event_splits (
+  event text primary key references events(id),
+  planned_at integer not null,
+  mode text not null,
+  pool integer not null,
+  attendees integer not null,
+  each integer not null,
+  host_part integer not null
 );
 create table if not exists proofs (
   hash text primary key,
@@ -123,6 +155,8 @@ const ADDED: [table: string, column: string, definition: string][] = [
   ["events", "lock_close_min", "integer not null default 240"],
   ["events", "door_open_min", "integer not null default 180"],
   ["rsvps", "refund_by", "integer"],
+  ["rsvps", "came", "integer not null default 0"],
+  ["events", "noshow_to", "text not null default 'half'"],
 ];
 
 export function migrate(db: DatabaseSync): void {

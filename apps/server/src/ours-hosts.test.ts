@@ -8,6 +8,8 @@ function fakeWallet(log: string[]): OursWallet {
     settle: async (hash) => void log.push(`settle:${hash}`),
     cancel: async (hash) => void log.push(`cancel:${hash}`),
     rpc: () => new FiberRpc({ url: "http://node" }),
+    pay: async (invoice) => void log.push(`pay:${invoice}`),
+    delivered: async () => true,
     tenantId: "tenant-1",
   };
 }
@@ -20,8 +22,10 @@ describe("wallets we run", () => {
     expect(await hosts.makeInvoice("ours", "0x1", 10, 1000)).toBe("inv-0x1");
     expect(await hosts.settle("ours", "0x1", "0xs")).toBe(true);
     expect(await hosts.cancel("ours", "0x2")).toBe(true);
+    expect(await hosts.pay("ours", "inv", "0x3", 5)).toBe(true);
+    expect(await hosts.delivered("ours", "0x3")).toBe(true);
     expect(opened).toBe(1);
-    expect(log).toEqual(["invoice:0x1", "settle:0x1", "cancel:0x2"]);
+    expect(log).toEqual(["invoice:0x1", "settle:0x1", "cancel:0x2", "pay:inv"]);
   });
 
   it("report which wallets are open, so the network service leaves them awake", async () => {
@@ -37,6 +41,8 @@ describe("wallets we run", () => {
     const hosts = new OursHosts(async () => (opened++, fakeWallet([])), (h) => h === "ours");
     expect(await hosts.settle("real", "0x1", "0xs")).toBe(false);
     expect(await hosts.cancel("real", "0x1")).toBe(false);
+    expect(await hosts.pay("real", "inv", "0x1", 5)).toBe(false);
+    expect(await hosts.delivered("real", "0x1")).toBe(false);
     await expect(hosts.makeInvoice("real", "0x1", 10, 1000)).rejects.toThrow(/not one we run/);
     await expect(hosts.wallet("real")).rejects.toThrow();
     expect(opened).toBe(0);

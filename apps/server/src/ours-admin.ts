@@ -58,10 +58,10 @@ export function registerOursAdmin(app: FastifyInstance, engine: Engine, options:
     const h = engine.store.host(host);
     if (!h?.ours) return reply.code(404).send({ error: "BAD_REQUEST", message: "That request is not allowed." });
     const body = z
-      .object({ id: z.string().min(1).max(60), title: z.string().min(1).max(120), place: z.string().max(200).default(""), start: z.number().int(), spots: z.number().int().min(1).max(500), deposit: z.number().int().min(1).max(100), graceMin: z.number().int().min(0).max(240), freeCancelH: z.number().int().min(0).max(240), lockWindowH: z.number().int().min(1).max(144).default(24), lockCloseMin: z.number().int().min(1).max(240).default(240), doorOpenMin: z.number().int().min(0).max(180).default(180), label: z.enum(["OURS", "JUDGE"]).default("OURS") })
+      .object({ id: z.string().min(1).max(60), title: z.string().min(1).max(120), place: z.string().max(200).default(""), start: z.number().int(), spots: z.number().int().min(1).max(500), deposit: z.number().int().min(1).max(100), graceMin: z.number().int().min(0).max(240), freeCancelH: z.number().int().min(0).max(240), lockWindowH: z.number().int().min(1).max(144).default(24), lockCloseMin: z.number().int().min(1).max(240).default(240), doorOpenMin: z.number().int().min(0).max(180).default(180), label: z.enum(["OURS", "JUDGE"]).default("OURS"), noShowTo: z.enum(["came", "me", "half"]).optional() })
       .safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: "BAD_REQUEST", message: "That request is not allowed." });
-    const ev = engine.createEvent({ id: body.data.id, host, title: body.data.title, place: body.data.place, start: body.data.start, spots: body.data.spots, deposit: body.data.deposit, grace_min: body.data.graceMin, free_cancel_h: body.data.freeCancelH, lock_window_h: body.data.lockWindowH, lock_close_min: body.data.lockCloseMin, door_open_min: body.data.doorOpenMin, label: body.data.label });
+    const ev = engine.createEvent({ id: body.data.id, host, title: body.data.title, place: body.data.place, start: body.data.start, spots: body.data.spots, deposit: body.data.deposit, grace_min: body.data.graceMin, free_cancel_h: body.data.freeCancelH, lock_window_h: body.data.lockWindowH, lock_close_min: body.data.lockCloseMin, door_open_min: body.data.doorOpenMin, noshow_to: body.data.noShowTo, label: body.data.label });
     options.warm?.(host);
     return { id: ev.id, label: ev.label };
   });

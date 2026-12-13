@@ -12,7 +12,7 @@ export interface LspPortOptions {
   /** Which host an invoice belongs to. */
   hostOf(hash: string): string | undefined;
   /** Runs the host-side action for hosts whose wallet we run. */
-  ours?: { settle(hostId: string, hash: string, secret: string): Promise<boolean>; cancel(hostId: string, hash: string): Promise<boolean> };
+  ours?: { settle(hostId: string, hash: string, secret: string): Promise<boolean>; cancel(hostId: string, hash: string): Promise<boolean>; pay(hostId: string, invoice: string, hash: string, amountCkb: number): Promise<boolean>; delivered(hostId: string, hash: string): Promise<boolean> };
 }
 
 interface ChannelsReply {
@@ -52,6 +52,14 @@ export class LspPorts implements NodePorts {
 
   async settleForHost(hostId: string, hash: string, secret: string): Promise<boolean> {
     return (await this.o.ours?.settle(hostId, hash, secret)) ?? false;
+  }
+
+  async payForHost(hostId: string, invoice: string, hash: string, amountCkb: number): Promise<boolean> {
+    return (await this.o.ours?.pay(hostId, invoice, hash, amountCkb)) ?? false;
+  }
+
+  async payoutDelivered(hostId: string, hash: string): Promise<boolean> {
+    return (await this.o.ours?.delivered(hostId, hash)) ?? false;
   }
 
   async cancelForHost(hostId: string, hash: string): Promise<boolean> {

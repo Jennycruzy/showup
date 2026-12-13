@@ -8,6 +8,10 @@ export interface OursWallet {
   settle(hash: string, secret: string): Promise<void>;
   /** Cancels at the LSP and lets the wallet's own signer approve the removal. */
   cancel(hash: string): Promise<void>;
+  /** Pays an attendee's ready invoice after checking that it asks for exactly the amount owed. */
+  pay(invoice: string, amountCkb: number, hash: string): Promise<void>;
+  /** Has the attendee's wallet taken this payment? */
+  delivered(hash: string): Promise<boolean>;
   rpc(): FiberRpc;
   /** The wallet's tenant at the network service. */
   tenantId: string;
@@ -26,6 +30,15 @@ export function walletFromPerson(person: Person, lspRpcUrl: string): OursWallet 
       await rpcCall(lspRpcUrl, "cancel_invoice", { payment_hash: hash }, person.token);
       // The wallet's next sync approves the removal; asking for the payment makes it sync now.
       await person.client.getPayment({ paymentHash: hash as `0x${string}`, direction: "incoming" }).catch(() => undefined);
+    },
+    async pay(invoice, amountCkb, hash) {
+      const parsed = person.client.parseInvoice(invoice);
+      if (parsed.paymentHash.toLowerCase() !== hash.toLowerCase() || parsed.amount !== BigInt(amountCkb) * CKB) throw new Error("This invoice does not ask for the amount that is owed.");
+      await person.client.payInvoice({ channelId: person.channelId, invoice, maxFee: CKB, concurrent: true });
+    },
+    async delivered(hash) {
+      const p = await person.client.getPayment({ paymentHash: hash as `0x${string}`, direction: "outgoing" }).catch(() => null);
+      return p?.status === "Success";
     },
     rpc: () => new FiberRpc({ url: lspRpcUrl, token: person.token }),
     tenantId: person.tenantId,
@@ -71,6 +84,17 @@ export class OursHosts {
     if (!this.isOurs(hostId)) return false;
     await (await this.wallet(hostId)).settle(hash, secret);
     return true;
+  }
+
+  async pay(hostId: string, invoice: string, hash: string, amountCkb: number): Promise<boolean> {
+    if (!this.isOurs(hostId)) return false;
+    await (await this.wallet(hostId)).pay(invoice, amountCkb, hash);
+    return true;
+  }
+
+  async delivered(hostId: string, hash: string): Promise<boolean> {
+    if (!this.isOurs(hostId)) return false;
+    return (await this.wallet(hostId)).delivered(hash);
   }
 
   async cancel(hostId: string, hash: string): Promise<boolean> {

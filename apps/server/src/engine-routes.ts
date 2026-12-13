@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { PayoutError } from "./engine/payouts.js";
 import { EngineError, checkHostAuth, newSigningKey, publicKeyOf, sentence, type Code } from "@showup/engine";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { Engine } from "./engine/engine.js";
@@ -63,6 +64,7 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
       freeCancelEnd: engine.freeCancelEndOf(ev.id),
       notices: engine.store.notices(r.id).map((n) => n.body),
       history: engine.store.log(r.id).map((l) => ({ at: l.at, to: l.to_state, reason: l.reason, ...(l.node ? { steps: l.node } : {}) })),
+      payout: engine.payouts.forGuest(r.id),
       network: "CKB testnet",
     };
   };
@@ -86,12 +88,12 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
     const { host } = req.params as { host: string };
     if (!hostGuard(req, reply, host)) return reply;
     const body = z
-      .object({ id: id.optional(), title: z.string().min(1).max(120), place: z.string().max(200).default(""), start: z.number().int(), spots: z.number().int().min(1).max(500), deposit: z.number().int().min(1), graceMin: z.number().int().min(0).max(240), freeCancelH: z.number().int().min(0).max(240), lockWindowH: z.number().int().min(1).max(144).default(24), lockCloseMin: z.number().int().min(1).max(240).optional(), doorOpenMin: z.number().int().min(0).max(180).optional() })
+      .object({ id: id.optional(), title: z.string().min(1).max(120), place: z.string().max(200).default(""), start: z.number().int(), spots: z.number().int().min(1).max(500), deposit: z.number().int().min(1), graceMin: z.number().int().min(0).max(240), freeCancelH: z.number().int().min(0).max(240), lockWindowH: z.number().int().min(1).max(144).default(24), lockCloseMin: z.number().int().min(1).max(240).optional(), doorOpenMin: z.number().int().min(0).max(180).optional(), noShowTo: z.enum(["came", "me", "half"]).optional() })
       .safeParse(req.body);
     if (!body.success) return fail(reply, new EngineError("BAD_REQUEST"));
     const h = engine.store.host(host)!;
     try {
-      const ev = engine.createEvent({ id: body.data.id, host, title: body.data.title, place: body.data.place, start: body.data.start, spots: body.data.spots, deposit: body.data.deposit, grace_min: body.data.graceMin, free_cancel_h: body.data.freeCancelH, lock_window_h: body.data.lockWindowH, lock_close_min: body.data.lockCloseMin, door_open_min: body.data.doorOpenMin, label: h.ours ? "OURS" : "PUBLIC" });
+      const ev = engine.createEvent({ id: body.data.id, host, title: body.data.title, place: body.data.place, start: body.data.start, spots: body.data.spots, deposit: body.data.deposit, grace_min: body.data.graceMin, free_cancel_h: body.data.freeCancelH, lock_window_h: body.data.lockWindowH, lock_close_min: body.data.lockCloseMin, door_open_min: body.data.doorOpenMin, noshow_to: body.data.noShowTo, label: h.ours ? "OURS" : "PUBLIC" });
       return { id: ev.id, label: ev.label };
     } catch (e) {
       return fail(reply, e);
@@ -117,6 +119,7 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
       lockWindowH: ev.lock_window_h,
       status: ev.status,
       label: ev.label,
+      noShowTo: engine.payouts.noShowTo(ev.id),
       rule: RULE_TEXT,
       host: { id: host.id, name: host.name, refundsWaiting: engine.waitingOnHost(host.id) },
       network: "CKB testnet",
@@ -129,7 +132,40 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
     if (!h) return fail(reply, new EngineError("BAD_REQUEST"));
     const w = engine.waitingOnHost(host);
     const taken = engine.store.proofsOf(host).length;
-    return { id: h.id, name: h.name, doorPub: h.door_pub, ours: !!h.ours, refundsWaiting: w, takenAfterRelease: taken, sentence: w.count > 0 ? `Refunds waiting on this host: ${w.count} (oldest ${w.oldestHours} h)` : "Refunds waiting on this host: 0" };
+    return { id: h.id, name: h.name, doorPub: h.door_pub, ours: !!h.ours, refundsWaiting: w, takenAfterRelease: taken, splits: engine.payouts.hostRecord(host), sentence: w.count > 0 ? `Refunds waiting on this host: ${w.count} (oldest ${w.oldestHours} h)` : "Refunds waiting on this host: 0" };
+  });
+
+  /** The ready-made small invoices an attendee's wallet hands over after the check-in, so no-show money can reach them even when their phone is off. */
+  app.post("/api/rsvps/:rsvp/payout-invoices", async (req, reply) => {
+    const rsvp = (req.params as { rsvp: string }).rsvp;
+    const body = z.object({ invoices: z.array(z.object({ amount: z.number().int(), invoice: z.string().min(10).max(4000), hash: z.string().regex(/^0x[0-9a-f]{64}$/) })).min(1).max(40) }).safeParse(req.body);
+    const r = engine.store.rsvp(rsvp);
+    if (!body.success || !r) return fail(reply, new EngineError("BAD_REQUEST"));
+    if (!r.came) return reply.code(409).send({ error: "NOT_CAME", message: "Only guests who came can be paid a share." });
+    try {
+      return engine.payouts.addReadyInvoices(rsvp, body.data.invoices, now());
+    } catch (e) {
+      if (e instanceof PayoutError) return reply.code(400).send({ error: "BAD_REQUEST", message: e.message });
+      return fail(reply, e);
+    }
+  });
+
+  /** How the no-show money of an event is shared, and how much has been paid. */
+  app.get("/api/events/:event/payouts", async (req, reply) => {
+    const { event } = req.params as { event: string };
+    if (!engine.store.event(event)) return fail(reply, new EngineError("BAD_REQUEST"));
+    return { event, ...engine.payouts.summary(event), network: "CKB testnet" };
+  });
+
+  /** A host's wallet says it has sent a payment. */
+  app.post("/api/hosts/:host/payouts/done", async (req, reply) => {
+    const { host } = req.params as { host: string };
+    if (!hostGuard(req, reply, host)) return reply;
+    const body = z.object({ id: z.number().int() }).safeParse(req.body);
+    if (!body.success) return fail(reply, new EngineError("BAD_REQUEST"));
+    const mine = engine.payouts.toSend(host).some((p) => p.id === body.data.id);
+    if (mine) engine.payouts.markSent(body.data.id, now());
+    return { ok: mine };
   });
 
   /** The host's guest list: who holds a spot, who is locked, who was released or paid. Only the host who owns the event may read it. */
@@ -311,7 +347,8 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
       if (t.kind === "settle") return { ...base, secret: engine.secretForSettling(t.rsvp) };
       return base;
     });
-    return { tasks, count: tasks.length };
+    const payouts = engine.payouts.toSend(host).map((p) => ({ id: p.id, rsvp: p.rsvp, amount: p.amount, invoice: p.invoice, hash: p.hash }));
+    return { tasks, payouts, count: tasks.length + payouts.length };
   });
 
   app.post("/api/hosts/:host/tasks/done", async (req, reply) => {

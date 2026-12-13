@@ -7,6 +7,8 @@ export class FakeNetwork implements NodePorts {
   /** Hosts whose wallet we run: settle and cancel happen at once. */
   oursHosts = new Set<string>();
   cancelCalls: string[] = [];
+  payCalls: { hostId: string; hash: string; amount: number }[] = [];
+  delivered = new Set<string>();
   settleCalls: string[] = [];
   now: () => number;
 
@@ -59,6 +61,16 @@ export class FakeNetwork implements NodePorts {
     if (inv.inFlight && inv.status !== "Received") inv.cancelledWhileUntaken = true;
     // At the LSP the invoice is cancelled at once. The guest's money comes back only when the host's side signs the removal.
     inv.status = "Cancelled";
+  }
+
+  async payForHost(hostId: string, _invoice: string, hash: string, amountCkb: number): Promise<boolean> {
+    if (!this.oursHosts.has(hostId) || !this.hostOnline) return false;
+    this.payCalls.push({ hostId, hash, amount: amountCkb });
+    return true;
+  }
+
+  async payoutDelivered(_hostId: string, hash: string): Promise<boolean> {
+    return this.delivered.has(hash);
   }
 
   async legExpiries(): Promise<number[]> {

@@ -32,6 +32,8 @@ import {
   type NoticeKind,
   type RsvpState,
 } from "@showup/engine";
+import type { NoShowTo } from "@showup/engine";
+import { Payouts } from "./payouts.js";
 import { safeCancel, type NodePorts } from "./ports.js";
 import type { EventRow, RsvpRow, Store } from "./store.js";
 
@@ -46,13 +48,13 @@ export interface EngineConfig {
   followUp?: { stepMs: number; maxMs: number };
   /** How long a call that records a decision waits for the nodes before it answers anyway. */
   answerWithinMs?: number;
-  /** Called once for every deposit that reaches a decided state, for the evidence file. */
-  onFinal?: (rsvp: RsvpRow, log: { at: number; actor: string; from_state: string; to_state: string; reason: string; node?: unknown }[], pendingSince: number | null) => void;
   /**
    * For the cheat-check test only. When on, a deposit at an event of ours that is released is settled to the host's wallet anyway, the way a dishonest
    * engine or host would, so the guest's wallet can be shown catching it. Never set on a server that holds anyone's real deposits.
    */
   testAttack?: boolean;
+  /** Called once for every deposit that reaches a decided state, for the evidence file. */
+  onFinal?: (rsvp: RsvpRow, log: { at: number; actor: string; from_state: string; to_state: string; reason: string; node?: unknown }[], pendingSince: number | null) => void;
 }
 
 export type Label = "OURS" | "JUDGE" | "PUBLIC";
@@ -64,12 +66,15 @@ export const holdsSpot = (s: RsvpState): boolean => !HOLDS_NO_SPOT.includes(s);
 export class Engine {
   private readonly now: () => number;
   private readonly newId: () => string;
+  /** The sharing of no-show money among the people who came. */
+  readonly payouts: Payouts;
 
   constructor(
     readonly store: Store,
     readonly ports: NodePorts,
     private readonly cfg: EngineConfig,
   ) {
+    this.payouts = new Payouts(store);
     this.now = cfg.now ?? Date.now;
     this.newId = cfg.newId ?? (() => randomUUID());
   }
@@ -80,10 +85,11 @@ export class Engine {
     this.store.insertHost({ id: input.id, name: input.name, currency: input.currency ?? "CKB", door_pub: input.doorPub, ours: input.ours ? 1 : 0, created: this.now() });
   }
 
-  createEvent(input: Omit<EventRow, "id" | "created" | "status" | "kind" | "end_at" | "lock_close_min" | "door_open_min"> & { id?: string; endAt?: number | null; lock_close_min?: number; door_open_min?: number }): EventRow {
+  createEvent(input: Omit<EventRow, "id" | "created" | "status" | "kind" | "end_at" | "lock_close_min" | "door_open_min"> & { id?: string; endAt?: number | null; lock_close_min?: number; door_open_min?: number; noshow_to?: NoShowTo }): EventRow {
     const row: EventRow = { id: input.id ?? this.newId(), host: input.host, kind: "EVENT", title: input.title, place: input.place, start: input.start, end_at: input.endAt ?? null, spots: input.spots, deposit: input.deposit, grace_min: input.grace_min, free_cancel_h: input.free_cancel_h, lock_window_h: input.lock_window_h, lock_close_min: input.lock_close_min ?? 240, door_open_min: input.door_open_min ?? 180, label: input.label, status: "active", created: this.now() };
     if (!this.store.host(row.host)) throw new EngineError("BAD_REQUEST");
     this.store.insertEvent(row);
+    if (input.noshow_to) this.payouts.setNoShowTo(row.id, input.noshow_to);
     return row;
   }
 
@@ -158,7 +164,9 @@ export class Engine {
     const code = checkDoorPass(pass, ev.id, host.door_pub, this.now());
     if (code === "old" || code === "future") throw new EngineError("CODE_OLD");
     if (code !== "ok") throw new EngineError("BAD_REQUEST");
-    return this.apply(r, checkIn(r.state, times(ev), this.now()), "guest", "checked_in");
+    const d = await this.apply(r, checkIn(r.state, times(ev), this.now()), "guest", "checked_in");
+    this.payouts.markCame(r.id);
+    return d;
   }
 
   async arrived(rsvpId: string, mark: ArrivedMark): Promise<Decision> {
@@ -166,7 +174,9 @@ export class Engine {
     const ev = this.mustEvent(r.event);
     const host = this.store.host(ev.host)!;
     if (!checkArrivedMark(mark, ev.id, r.id, host.door_pub, this.now())) throw new EngineError("BAD_REQUEST");
-    return this.apply(r, markArrived(r.state, times(ev), this.now()), "host", "released");
+    const d = await this.apply(r, markArrived(r.state, times(ev), this.now()), "host", "released");
+    this.payouts.markCame(r.id);
+    return d;
   }
 
   async waive(rsvpId: string): Promise<Decision> {
@@ -278,6 +288,15 @@ export class Engine {
     const ev = this.mustEvent(r.event);
     const to = r.pending_to;
     const why = reason ?? `decided: ${to}`;
+    if (this.cfg.testAttack && ev.label === "OURS" && to.startsWith("released")) {
+      const secret = openSecret(r.secret_enc, r.hash, this.cfg.sealKey);
+      const taken = await this.ports.settleForHost(ev.host, r.hash, secret).catch(() => false);
+      if (taken) {
+        this.finalize(r, to, actor, `${why} (test attack: settled to the host anyway)`, { paid: true, testAttack: true });
+        this.store.finishTask(r.id, "cancel", this.now());
+        return "done";
+      }
+    }
     if (to.startsWith("released") || to === "timed_out") {
       const t0 = Date.now();
       const rel = await safeCancel(this.ports, r.hash);
@@ -288,15 +307,6 @@ export class Engine {
         // A wallet we run signs at once; any other host's wallet signs when it next opens.
         await this.ports.cancelForHost(ev.host, r.hash).catch(() => false);
         t2 = Date.now();
-    if (this.cfg.testAttack && ev.label === "OURS" && to.startsWith("released")) {
-      const secret = openSecret(r.secret_enc, r.hash, this.cfg.sealKey);
-      const taken = await this.ports.settleForHost(ev.host, r.hash, secret).catch(() => false);
-      if (taken) {
-        this.finalize(r, to, actor, `${why} (test attack: settled to the host anyway)`, { paid: true, testAttack: true });
-        this.store.finishTask(r.id, "cancel", this.now());
-        return "done";
-      }
-    }
         if ((await safeCancel(this.ports, r.hash)) !== "cancelled") return "waiting_for_host";
       }
       this.finalize(r, to, actor, why, { cancelled: true, ms: { cancelAtLsp: t1 - t0, hostWallet: t2 - t1, confirm: Date.now() - t2 } });
@@ -357,7 +367,31 @@ export class Engine {
     for (let i = 0; i < locked.length; i += 8) {
       await Promise.all(locked.slice(i, i + 8).map((r) => this.keepOne(r, now, out)));
     }
+    await this.sharePayouts(now).catch(() => undefined);
     return out;
+  }
+
+  /**
+   * Once every deposit of an event is decided, shares the no-show money among the people who came, and, for hosts whose wallet we run,
+   * pays it. A host's own wallet is asked for the same payments through its tasks.
+   */
+  private async sharePayouts(now: number): Promise<void> {
+    for (const ev of this.store.db.prepare("select * from events where status = 'active' or status = 'cancelled'").all() as unknown as EventRow[]) {
+      if (!this.payouts.planned(ev.id)) {
+        if (now < graceEnd(times(ev))) continue;
+        this.payouts.plan(ev, now);
+      }
+    }
+    for (const host of this.store.db.prepare("select id from hosts where ours = 1").all() as unknown as { id: string }[]) {
+      for (const p of this.payouts.toSend(host.id)) {
+        if (!this.ports.payForHost || !p.invoice || !p.hash) continue;
+        const sent = await this.ports.payForHost(host.id, p.invoice, p.hash, p.amount).catch(() => false);
+        if (sent) this.payouts.markSent(p.id, now);
+      }
+      for (const p of this.payouts.sentRows(host.id)) {
+        if (p.hash && (await this.ports.payoutDelivered?.(host.id, p.hash).catch(() => false))) this.payouts.markPaid(p.id, now);
+      }
+    }
   }
 
   private async keepOne(r: RsvpRow, now: number, out: { claimed: number; released: number; expired: number; alerts: number }): Promise<void> {

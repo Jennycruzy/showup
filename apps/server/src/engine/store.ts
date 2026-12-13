@@ -48,6 +48,8 @@ export interface RsvpRow {
   pending_since: number | null;
   locked_at: number | null;
   decided_at: number | null;
+  /** 1 once the guest checked in or was marked Arrived. */
+  came?: number;
   created: number;
 }
 

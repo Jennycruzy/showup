@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { processHostTasks, type HostTask, type HostTaskApi, type HostWallet, type TakenState } from "./hosttasks.js";
+import { processHostTasks, type HostTask, type PayoutTask, type HostTaskApi, type HostWallet, type TakenState } from "./hosttasks.js";
 
 function harness(tasks: HostTask[], states: Record<string, TakenState> = {}) {
   const calls: string[] = [];
@@ -59,6 +59,42 @@ describe("the host wallet's round", () => {
 
   it("does nothing when there is nothing to do", async () => {
     const h = harness([]);
-    expect(await processHostTasks(h.api, h.wallet)).toEqual({ invoices: 0, cancels: 0, settles: 0, waiting: [] });
+    expect(await processHostTasks(h.api, h.wallet)).toEqual({ invoices: 0, cancels: 0, settles: 0, payouts: 0, waiting: [] });
+  });
+});
+
+describe("paying attendees their share", () => {
+  const payout = (id: number): PayoutTask => ({ id, rsvp: `r${id}`, amount: 5, invoice: `inv${id}`, hash: `0x${id}` });
+
+  it("pays each ready invoice after the deposits are dealt with, and says each is sent", async () => {
+    const h = harness([t("settle", "1")]);
+    const paid: string[] = [];
+    h.wallet.pay = async (invoice, amount) => void paid.push(`${invoice}:${amount}`);
+    h.api.payouts = async () => [payout(1), payout(2)];
+    h.api.payoutDone = async (id) => void h.calls.push(`sent:${id}`);
+    const r = await processHostTasks(h.api, h.wallet);
+    expect(r.payouts).toBe(2);
+    expect(paid).toEqual(["inv1:5", "inv2:5"]);
+    expect(h.calls.map((c) => c.split(":")[0])).toEqual(["settle", "done", "sent", "sent"]);
+  });
+
+  it("leaves a payment for the next round when the wallet refuses it, and goes on", async () => {
+    const h = harness([]);
+    h.wallet.pay = async (invoice) => {
+      if (invoice === "inv1") throw new Error("this invoice asks for a different amount");
+    };
+    h.api.payouts = async () => [payout(1), payout(2)];
+    h.api.payoutDone = async (id) => void h.calls.push(`sent:${id}`);
+    const r = await processHostTasks(h.api, h.wallet);
+    expect(r.payouts).toBe(1);
+    expect(r.waiting).toEqual([{ rsvp: "r1", kind: "payout", why: "this invoice asks for a different amount" }]);
+    expect(h.calls).toEqual(["sent:2"]);
+  });
+
+  it("does nothing about payouts when the wallet cannot pay", async () => {
+    const h = harness([]);
+    h.api.payouts = async () => [payout(1)];
+    h.api.payoutDone = async () => undefined;
+    expect((await processHostTasks(h.api, h.wallet)).payouts).toBe(0);
   });
 });

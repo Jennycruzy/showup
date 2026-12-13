@@ -20,6 +20,10 @@ export interface NodePorts {
   settleForHost(hostId: string, hash: string, secret: string): Promise<boolean>;
   /** Same for cancelling at the host's side, for hosts whose wallet we run. */
   cancelForHost(hostId: string, hash: string): Promise<boolean>;
+  /** Pays one attendee's ready invoice from the host's wallet, for hosts whose wallet we run. False when the wallet is not one we run. */
+  payForHost?(hostId: string, invoice: string, hash: string, amountCkb: number): Promise<boolean>;
+  /** Has the attendee's wallet taken this payment? Only for hosts whose wallet we run. */
+  payoutDelivered?(hostId: string, hash: string): Promise<boolean>;
 }
 
 export type Release = "cancelled" | "waiting_for_host";
