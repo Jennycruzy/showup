@@ -16,15 +16,35 @@ export class Faucet {
     privateKey: string,
     private readonly amountCkb: number,
     private readonly lockCellDep: { txHash: string; index: number },
+    private readonly commitWaitMs = 90_000,
   ) {
     this.client = new ccc.ClientPublicTestnet({ url: ckbRpcUrl, fallbacks: [] });
     this.signer = new ccc.SignerCkbPrivateKey(this.client, privateKey);
   }
 
+  /**
+   * One send at a time, and the next one starts only after this one is committed: a second transaction made while the first is still
+   * waiting would spend the same cell and be turned away.
+   */
   send(lock: Script, amountCkb = this.amountCkb): Promise<{ txHash: string; amountCkb: number }> {
-    const next = this.queue.then(() => this.sendWithRetry(lock, amountCkb));
+    const next = this.queue.then(async () => {
+      const sent = await this.sendWithRetry(lock, amountCkb);
+      await this.waitCommitted(sent.txHash);
+      return sent;
+    });
     this.queue = next.catch(() => undefined);
     return next;
+  }
+
+  /** Waits (up to `maxMs`) until the network has committed the transaction. A transaction that stays pending does not hold the queue for ever. */
+  private async waitCommitted(txHash: string, maxMs = this.commitWaitMs): Promise<void> {
+    const end = Date.now() + maxMs;
+    while (Date.now() < end) {
+      const r = await this.client.getTransaction(txHash).catch(() => undefined);
+      const status = r?.status;
+      if (status === "committed" || status === "rejected" || status === "unknown") return;
+      await sleep(2000);
+    }
   }
 
   private async sendWithRetry(lock: Script, amountCkb: number) {
