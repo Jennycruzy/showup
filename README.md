@@ -21,13 +21,15 @@ Our server holds the secret that pays a no-show deposit to the host, and gives i
 ## Measured
 
 <!-- measured:start -->
-Measured on the CKB test network, three guests in a row, host wallet and guest wallets open:
+Measured on the CKB test network, 22 check-ins one after another, host wallet and guest wallets open:
 
-| Step | Time |
+| Step | Middle value |
 |---|---|
-| The check-in is answered with the decision and a signed notice | 0.0 s to 0.1 s |
-| The deposit shows "Released" | 1.2 s to 1.3 s (middle: 1.2 s) |
-| The money is back in the guest's wallet | 1.1 s to 1.7 s (middle: 1.4 s) |
+| The check-in is answered with the decision and a signed notice | 0.2 s (fastest 0.0 s, slowest 2.1 s) |
+| The deposit shows "Released" | 1.3 s (fastest 0.1 s, slowest 16.3 s) |
+| The money is back in the guest's wallet | 1.7 s (fastest 0.2 s, slowest 17.0 s) |
+
+In a phone-sized browser on the hosted app (one run): 100.6 s from choosing a PIN to "Locked, not spent", including test coins and setting up the wallet; 17.3 s from entering the PIN on the door link to the money back, including opening the wallet again.
 
 A lock on the test network, one guest wallet and a host wallet, by how many deposits the host wallet has already held:
 
