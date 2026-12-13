@@ -37,6 +37,9 @@ import { Payouts } from "./payouts.js";
 import { safeCancel, type NodePorts } from "./ports.js";
 import type { EventRow, RsvpRow, Store } from "./store.js";
 
+/** How many payouts to attendees are sent at the same moment. */
+const PAYOUT_PARALLEL = 6;
+
 export interface EngineConfig {
   /** Seals the deposit secrets in the database. */
   sealKey: string;
@@ -53,6 +56,10 @@ export interface EngineConfig {
    * engine or host would, so the guest's wallet can be shown catching it. Never set on a server that holds anyone's real deposits.
    */
   testAttack?: boolean;
+  /** How long one keeper pass waits for its work before it goes on; slower work carries on in the background. */
+  tickBudgetMs?: number;
+  /** How long one keeper pass waits for the sharing of no-show money. */
+  shareBudgetMs?: number;
   /** Called once for every deposit that reaches a decided state, for the evidence file. */
   onFinal?: (rsvp: RsvpRow, log: { at: number; actor: string; from_state: string; to_state: string; reason: string; node?: unknown }[], pendingSince: number | null) => void;
 }
@@ -262,6 +269,8 @@ export class Engine {
   }
 
   private readonly following = new Set<string>();
+  /** Deposits the keeper is working on right now. */
+  private readonly keeping = new Set<string>();
 
   /** Asks again soon, in the background, until the nodes confirm or the time is up; the keeper carries on after that. */
   private followUp(rsvpId: string, actor: string, reason: string): void {
@@ -347,8 +356,9 @@ export class Engine {
   // ---- the keeper -------------------------------------------------------------------------------------------
 
   /** One pass of the keeper. Everything in it can be run again after a crash. */
-  async tick(): Promise<{ claimed: number; released: number; expired: number; alerts: number }> {
+  async tick(): Promise<{ claimed: number; released: number; expired: number; alerts: number; ms?: { locks: number; deposits: number; share: number } }> {
     const now = this.now();
+    const t0 = Date.now();
     const out = { claimed: 0, released: 0, expired: 0, alerts: 0 };
     // locks that landed
     for (const ev of this.activeEvents()) {
@@ -362,19 +372,37 @@ export class Engine {
         }
       }
     }
-    // Deposits are looked after side by side: one slow wallet must not hold up the others.
-    const locked = this.store.lockedRsvps();
-    for (let i = 0; i < locked.length; i += 8) {
-      await Promise.all(locked.slice(i, i + 8).map((r) => this.keepOne(r, now, out)));
+    const t1 = Date.now();
+    // Deposits are looked after side by side, and a slow wallet never holds up the others: each deposit is worked on at most once at a
+    // time, the pass waits only a short while for the work, and a deposit that is still waiting for its host's wallet is picked up again
+    // by a later pass without a second attempt running.
+    const work: Promise<unknown>[] = [];
+    for (const r of this.store.lockedRsvps()) {
+      if (this.keeping.has(r.id)) continue;
+      this.keeping.add(r.id);
+      work.push(this.keepOne(r, now, out).catch(() => undefined).finally(() => this.keeping.delete(r.id)));
     }
-    await this.sharePayouts(now).catch(() => undefined);
-    return out;
+    await Promise.race([Promise.all(work), new Promise((resolve) => setTimeout(resolve, this.cfg.tickBudgetMs ?? 8000).unref())]);
+    const t2 = Date.now();
+    // Sharing no-show money has its own short allowance: whatever is slower carries on in the background.
+    this.startDeliveryCheck();
+    await Promise.race([Promise.all([this.startSharing(now), this.delivering]), new Promise((resolve) => setTimeout(resolve, this.cfg.shareBudgetMs ?? 1500).unref())]);
+    return { ...out, ms: { locks: t1 - t0, deposits: t2 - t1, share: Date.now() - t2 } };
   }
 
   /**
    * Once every deposit of an event is decided, shares the no-show money among the people who came, and, for hosts whose wallet we run,
-   * pays it. A host's own wallet is asked for the same payments through its tasks.
+   * pays it. A host's own wallet is asked for the same payments through its tasks. Only one of these runs at a time, and the keeper's
+   * pass never waits on it for longer than its budget.
    */
+  private sharing: Promise<void> | null = null;
+  private lastDeliveryCheck = 0;
+
+  private startSharing(now: number): Promise<void> {
+    if (!this.sharing) this.sharing = this.sharePayouts(now).catch(() => undefined).finally(() => (this.sharing = null));
+    return this.sharing;
+  }
+
   private async sharePayouts(now: number): Promise<void> {
     for (const ev of this.store.db.prepare("select * from events where status = 'active' or status = 'cancelled'").all() as unknown as EventRow[]) {
       if (!this.payouts.planned(ev.id)) {
@@ -383,15 +411,37 @@ export class Engine {
       }
     }
     for (const host of this.store.db.prepare("select id from hosts where ours = 1").all() as unknown as { id: string }[]) {
-      for (const p of this.payouts.toSend(host.id)) {
-        if (!this.ports.payForHost || !p.invoice || !p.hash) continue;
-        const sent = await this.ports.payForHost(host.id, p.invoice, p.hash, p.amount).catch(() => false);
-        if (sent) this.payouts.markSent(p.id, now);
-      }
-      for (const p of this.payouts.sentRows(host.id)) {
-        if (p.hash && (await this.ports.payoutDelivered?.(host.id, p.hash).catch(() => false))) this.payouts.markPaid(p.id, now);
-      }
+      // Many small payments, a few at a time: one after another would take a minute for a full room.
+      const pending = this.payouts.toSend(host.id).filter((p) => p.invoice && p.hash);
+      const worker = async () => {
+        for (let p = pending.shift(); p; p = pending.shift()) {
+          const sent = await this.ports.payForHost?.(host.id, p.invoice!, p.hash!, p.amount).catch(() => false);
+          if (sent) this.payouts.markSent(p.id, this.now());
+        }
+      };
+      await Promise.all(Array.from({ length: PAYOUT_PARALLEL }, worker));
     }
+  }
+
+  private delivering: Promise<void> | null = null;
+
+  /** Has the attendee's wallet taken a payment? Looked at every half minute, and only for payments sent in the last three days; never in the way of paying. */
+  private startDeliveryCheck(): void {
+    if (this.delivering || this.now() - this.lastDeliveryCheck < 30_000) return;
+    this.lastDeliveryCheck = this.now();
+    this.delivering = (async () => {
+      for (const host of this.store.db.prepare("select id from hosts where ours = 1").all() as unknown as { id: string }[]) {
+        const sent = this.payouts.sentRows(host.id, this.now() - 3 * 86_400_000);
+        const worker = async () => {
+          for (let p = sent.shift(); p; p = sent.shift()) {
+            if (p.hash && (await this.ports.payoutDelivered?.(host.id, p.hash).catch(() => false))) this.payouts.markPaid(p.id, this.now());
+          }
+        };
+        await Promise.all(Array.from({ length: PAYOUT_PARALLEL }, worker));
+      }
+    })()
+      .catch(() => undefined)
+      .finally(() => (this.delivering = null));
   }
 
   private async keepOne(r: RsvpRow, now: number, out: { claimed: number; released: number; expired: number; alerts: number }): Promise<void> {

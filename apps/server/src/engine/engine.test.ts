@@ -538,3 +538,31 @@ describe("the cheat-check test switch", () => {
     expect(out.net.settleCalls).toHaveLength(0);
   });
 });
+
+describe("a slow host wallet", () => {
+  it("does not hold up the other deposits in the same pass, and its deposit is finished by a later pass", async () => {
+    const s = setup({ ours: true });
+    const engine2 = new Engine(s.store, s.net, { sealKey, signKey: engineKey.secretKey, now: () => s.clock.now, followUp: { stepMs: 1, maxMs: 0 }, tickBudgetMs: 60 });
+    const slow = await lockOne(s, "slow");
+    const quick = await lockOne(s, "quick");
+    // One deposit is released by the host, but the host's wallet answers very slowly; the other is a no-show.
+    const real = s.net.cancelForHost.bind(s.net);
+    let calls = 0;
+    s.net.cancelForHost = async (h, hash) => {
+      calls++;
+      if (hash === slow.hash) await new Promise((r) => setTimeout(r, 400));
+      return real(h, hash);
+    };
+    s.store.setPending(slow.id, "released_cancel", s.clock.now);
+    s.clock.now = START + HOUR;
+    const t0 = Date.now();
+    await engine2.tick();
+    expect(Date.now() - t0).toBeLessThan(300);
+    expect(s.store.rsvp(quick.id)?.state).toBe("claimed_noshow");
+    expect(s.store.rsvp(slow.id)?.state).toBe("locked");
+    await new Promise((r) => setTimeout(r, 450));
+    await engine2.tick();
+    expect(s.store.rsvp(slow.id)?.state).toBe("released_cancel");
+    expect(calls).toBeGreaterThan(0);
+  });
+});

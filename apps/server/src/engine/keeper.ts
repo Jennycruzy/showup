@@ -28,6 +28,8 @@ export function startKeeper(engine: Engine, options: KeeperOptions): Keeper {
       const out = await engine.tick();
       last = now();
       if (out.claimed || out.released || out.expired) log(`keeper: claimed ${out.claimed}, released ${out.released}, expired ${out.expired}`);
+      // A pass that takes long delays every decision after it: say which part was slow.
+      if (out.ms && out.ms.locks + out.ms.deposits + out.ms.share > 3000) log(`keeper: a slow pass: ${out.ms.locks} ms on locks, ${out.ms.deposits} ms on deposits, ${out.ms.share} ms on sharing`);
     } catch (error) {
       log(`keeper: a pass failed and will be repeated: ${error instanceof Error ? error.message : String(error)}`);
     }

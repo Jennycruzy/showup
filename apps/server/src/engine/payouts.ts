@@ -112,8 +112,9 @@ export class Payouts {
     this.store.db.prepare("update payouts set state = 'paid', paid_at = ? where id = ? and state in ('owed','sent')").run(now, id);
   }
 
-  sentRows(hostId: string): PayoutRow[] {
-    return this.store.db.prepare("select p.* from payouts p join events e on e.id = p.event where e.host = ? and p.state = 'sent' order by p.id").all(hostId) as unknown as PayoutRow[];
+  /** Payments that were sent and are not yet known to be taken, sent since `since`. */
+  sentRows(hostId: string, since = 0): PayoutRow[] {
+    return this.store.db.prepare("select p.* from payouts p join events e on e.id = p.event where e.host = ? and p.state = 'sent' and p.sent_at >= ? order by p.id").all(hostId, since) as unknown as PayoutRow[];
   }
 
   /** The split of one event and what has been paid so far, for the host's page and the guests'. */

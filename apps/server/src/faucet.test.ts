@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Faucet } from "./faucet.js";
 
 const key = `0x${"11".repeat(32)}`;
-const lock = { code_hash: `0x${"22".repeat(32)}`, hash_type: "type" as const, args: `0x${"33".repeat(20)}` };
+const lock = { code_hash: `0x${"22".repeat(32)}`, hash_type: "type", args: `0x${"33".repeat(20)}` } as never;
 
 function faucetWith(events: string[], commitMs: number) {
   const f = new Faucet("http://127.0.0.1:1/", key, 600, { txHash: `0x${"44".repeat(32)}`, index: 0 });

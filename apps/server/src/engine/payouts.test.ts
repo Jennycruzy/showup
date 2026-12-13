@@ -63,6 +63,48 @@ describe("sharing the no-show money", () => {
     for (const id of ids.slice(6)) expect(s.engine.payouts.forGuest(id).amount).toBe(0);
   });
 
+  it("sends several payments at the same moment, never more than six", async () => {
+    const s = setup("came");
+    await eventOf(s, 8, 6);
+    let now = 0;
+    let most = 0;
+    s.net.payForHost = async (_h, _i, hash, amount) => {
+      now++;
+      most = Math.max(most, now);
+      await new Promise((r) => setTimeout(r, 15));
+      now--;
+      s.net.payCalls.push({ hostId: "h1", hash, amount });
+      return true;
+    };
+    await s.engine.tick();
+    await s.engine.tick();
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(6);
+    expect(s.net.payCalls.length).toBeGreaterThan(6);
+    expect(new Set(s.net.payCalls.map((c) => c.hash)).size).toBe(s.net.payCalls.length);
+  });
+
+  it("looks at delivery only every half minute, and only for recent payments", async () => {
+    const s = setup("came");
+    await eventOf(s, 4, 2);
+    await s.engine.tick();
+    await s.engine.tick();
+    let looks = 0;
+    s.net.payoutDelivered = async () => {
+      looks++;
+      return false;
+    };
+    s.clock.now += 31_000;
+    await s.engine.tick();
+    const first = looks;
+    expect(first).toBeGreaterThan(0);
+    await s.engine.tick();
+    expect(looks).toBe(first); // not again within the half minute
+    s.clock.now += 4 * 86_400_000; // payments older than three days are not polled
+    await s.engine.tick();
+    expect(looks).toBe(first);
+  });
+
   it("plans once, and never pays the same invoice twice", async () => {
     const s = setup("came");
     await eventOf(s, 5, 3);
@@ -112,6 +154,7 @@ describe("sharing the no-show money", () => {
     await s.engine.tick();
     await s.engine.tick();
     for (const c of s.net.payCalls) s.net.delivered.add(c.hash);
+    s.clock.now += 31_000; // delivery is looked at every half minute
     await s.engine.tick();
     const sum = s.engine.payouts.summary("e1");
     expect(sum.sent).toBe(0);
