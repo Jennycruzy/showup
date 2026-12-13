@@ -15,6 +15,9 @@ import { LspPorts } from "./engine/lsp-ports.js";
 import { Store } from "./engine/store.js";
 import { openToken, registerEngineRoutes } from "./engine-routes.js";
 import { registerProofRoutes } from "./proofs.js";
+import { Recorder } from "./record.js";
+import { registerRecordRoutes } from "./record-routes.js";
+import { publishRoot } from "@showup/record";
 import { JudgePool } from "./judge-pool.js";
 import { registerJudgeRoutes } from "./judge-routes.js";
 import { OursHosts, walletFromPerson } from "./ours-hosts.js";
@@ -177,6 +180,7 @@ const shutDown = () => {
     keeper.stop();
     clearInterval(janitor);
     clearInterval(judgeRefill);
+    clearInterval(recordTimer);
     // A decision is written before it is carried out, so stopping here loses nothing: the keeper finishes it after the start.
     await app.close().catch(() => undefined);
     // The hosts' wallets are written to disk before the process ends: a wallet that stops behind the network service cannot sign again.
@@ -204,6 +208,19 @@ const app = buildApp({
 });
 
 registerProofRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY));
+// The host's public record: once a day the day's rows are hashed into a CKB cell.
+const recordClient = new ccc.ClientPublicTestnet({ url: config.CKB_RPC_URL, fallbacks: [] });
+const recordSigner = config.RECORD_KEY_FILE ? new ccc.SignerCkbPrivateKey(recordClient, readFileSync(config.RECORD_KEY_FILE, "utf8").trim()) : undefined;
+const recorder = new Recorder(store, async (root, previous) => {
+  if (!recordSigner) throw new Error("this server has no record key");
+  // The record key pays for its cells with test coins from the faucet, the first time and whenever it runs low.
+  const lock = (await recordSigner.getRecommendedAddressObj()).script;
+  if ((await recordSigner.getBalance()) < 400n * CKB) await faucet.send({ code_hash: lock.codeHash, hash_type: lock.hashType, args: lock.args } as never, 800);
+  return publishRoot(recordClient, recordSigner, root, previous);
+});
+registerRecordRoutes(app, store, recorder, { adminKey: config.ADMIN_KEY });
+const recordTimer = setInterval(() => void recorder.catchUp().then((done) => done.length && console.log(`record: wrote ${done.length} day(s)`)).catch((e) => console.error("record:", String(e).slice(0, 160))), 5 * 60_000);
+
 // Judge wallets: kept ready so a judge can lock a deposit in seconds.
 const judgePool = new JudgePool({
   size: config.JUDGE_POOL_SIZE,

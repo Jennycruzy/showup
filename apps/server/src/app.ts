@@ -183,7 +183,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     app.setNotFoundHandler(async (req, reply) => {
       const [path = "", query] = req.url.split("?");
       if (req.method === "GET" && path === "/app") return reply.redirect(`/app/${query ? `?${query}` : ""}`, 301);
-      if (req.method === "GET" && existsSync(`${deps.webDir}/app/index.html`) && (path.startsWith("/app/") || path.startsWith("/e/") || path === "/try")) return reply.sendFile("app/index.html");
+      if (req.method === "GET" && existsSync(`${deps.webDir}/app/index.html`) && (path.startsWith("/app/") || path.startsWith("/e/") || path === "/try" || (path.startsWith("/h/") && path.endsWith("/record")))) return reply.sendFile("app/index.html");
       return reply.code(404).send({ error: "NOT_FOUND", message: "There is nothing at that address." });
     });
   }

@@ -44,6 +44,9 @@ importers:
       '@showup/fiber':
         specifier: workspace:*
         version: link:../../packages/fiber
+      '@showup/record':
+        specifier: workspace:*
+        version: link:../../packages/record
       '@showup/wallet':
         specifier: workspace:*
         version: link:../../packages/wallet
@@ -68,6 +71,9 @@ importers:
       '@showup/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@showup/record':
+        specifier: workspace:*
+        version: link:../../packages/record
       '@showup/wallet':
         specifier: workspace:*
         version: link:../../packages/wallet

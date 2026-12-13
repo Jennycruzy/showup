@@ -99,6 +99,18 @@ create table if not exists event_splits (
   each integer not null,
   host_part integer not null
 );
+create table if not exists record_cells (
+  host text not null,
+  day text not null,
+  root text not null,
+  counts_json text not null,
+  rows integer not null,
+  tx_hash text not null,
+  idx integer not null,
+  capacity text not null,
+  created integer not null,
+  primary key (host, day)
+);
 create table if not exists proofs (
   hash text primary key,
   rsvp text not null references rsvps(id),

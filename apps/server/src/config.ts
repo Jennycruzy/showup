@@ -29,6 +29,8 @@ const schema = z.object({
   FAUCET_WALLETS_PER_IP_DAY: z.coerce.number().int().positive().default(5),
   /** Turns on the cheat-check test: our own deposits that are released get settled anyway. Off everywhere that matters. */
   ATTACK_TEST: z.enum(["0", "1"]).default("0"),
+  /** The key that writes the daily record cells. Without it the record is served but not written to the chain. */
+  RECORD_KEY_FILE: z.string().optional(),
   /** Judge test wallets kept ready. */
   JUDGE_POOL_SIZE: z.coerce.number().int().min(0).max(30).default(10),
   /** Start putting idle wallets to sleep when this many are awake (the network service allows 320). */
