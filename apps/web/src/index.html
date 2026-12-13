@@ -4,13 +4,48 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SHOWUP</title>
+  <meta name="description" content="RSVP deposits that are locked, not spent. Show up and your deposit is released the moment you scan. Test network.">
   <style>
-    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; text-align: center; }
-    p { font-size: 1.15rem; max-width: 30ch; line-height: 1.4; }
+    :root {
+      --bg: #fbfbf9; --ink: #16181d; --soft: #5b616e; --line: #dcdfe5; --card: #ffffff; --brand: #1f5eff; --brand-ink: #ffffff; --net: #ffcf4a;
+      color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) { :root { --bg: #101216; --ink: #eef0f4; --soft: #9aa1ae; --line: #2a2f39; --card: #181b21; --brand: #6c93ff; --brand-ink: #0a0e1a; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.45; }
+    main { max-width: 560px; margin: 0 auto; padding: 24px 16px 48px; }
+    .net { display: inline-block; font-size: .75rem; padding: 2px 9px; border-radius: 99px; background: var(--net); color: #231a00; }
+    h1 { font-size: 1.7rem; line-height: 1.2; margin: 16px 0 8px; }
+    .soft { color: var(--soft); }
+    .button { display: block; width: 100%; padding: 14px; margin: 8px 0; border-radius: 14px; border: 1px solid var(--line); color: var(--ink); text-align: center; text-decoration: none; }
+    .button.primary { background: var(--brand); color: var(--brand-ink); border-color: transparent; font-weight: 600; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin: 12px 0; }
+    h2 { font-size: 1.05rem; margin: 24px 0 6px; }
+    a { color: var(--brand); }
   </style>
 </head>
 <body>
-  <p>SHOWUP: RSVP deposits on Fiber. Testnet.</p>
+  <main>
+    <span class="net">CKB testnet</span>
+    <h1>RSVP deposits that are locked, not spent.</h1>
+    <p>Show up and your deposit is released the moment you scan, back in your wallet in about 3 seconds. Don't, and it is shared between the host and the people who came, even while your phone is off.</p>
+    <a class="button primary" href="/try">Try it in five minutes</a>
+    <a class="button" href="/proof">Lock 50 deposits at once</a>
+    <a class="button" href="/app/host/new">Host an event</a>
+
+    <h2>Three things you can check</h2>
+    <div class="card"><strong>Every payment is real.</strong> Each deposit is a payment on the CKB test network, sent over Fiber. The coins are test coins. <a href="/real">What is real here</a></div>
+    <div class="card"><strong>The past cannot be changed quietly.</strong> Each finished day of a host is hashed into a cell on the chain, and your browser can check it. <span id="days" class="soft"></span></div>
+    <div class="card"><strong>Our server follows the published rule. If it ever breaks it, your phone holds the proof and anyone can check it.</strong></div>
+
+    <p class="soft"><a href="/try">For judges</a> · <a href="/real">What is real</a> · <a href="/proof">The proof</a></p>
+  </main>
+  <script>
+    fetch("/api/real").then((r) => r.json()).then((f) => {
+      const o = f.bookings || {};
+      const total = Object.values(o).reduce((s, c) => s + c.total, 0);
+      document.getElementById("days").textContent = f.recordDaysOnChain + " days on the chain so far; " + total + " bookings made here.";
+    }).catch(() => {});
+  </script>
 </body>
 </html>
