@@ -138,6 +138,21 @@ describe("sharing no-show money", () => {
     expect((await s.app.inject({ url: "/api/hosts/h1/public" })).json().splits.events).toBe(1);
   });
 
+  it("shows what is owed while the host's wallet is still closed", async () => {
+    const s = await setup();
+    const [came] = await twoGuests(s);
+    s.clock.now = START + 5 * MINUTE;
+    await post(s, `/api/rsvps/${came}/checkin`, { pass: makeDoorPass("e1", s.clock.now, door.secretKey) });
+    s.clock.now = START + HOUR;
+    await s.engine.tick(); // the no-show is decided; the host's wallet has not settled it
+    const split = (await s.app.inject({ url: "/api/events/e1/payouts" })).json();
+    expect(split.planned).toBe(false);
+    expect(split.expected).toMatchObject({ pool: 300, attendees: 1, each: 150, mode: "half" });
+    const guest = (await s.app.inject({ url: `/api/rsvps/${came}` })).json();
+    expect(guest.payoutExpected).toEqual({ amount: 150 });
+    expect(guest.payout.amount).toBe(0);
+  });
+
   it("takes the setting when the event is made, and shows it", async () => {
     const s = await setup();
     await post(s, "/api/hosts/h1/events", { id: "e3", title: "Mine", start: START, spots: 2, deposit: 5, graceMin: 10, freeCancelH: 0, noShowTo: "came" }, s.auth());

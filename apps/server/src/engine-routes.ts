@@ -65,6 +65,11 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
       notices: engine.store.notices(r.id).map((n) => n.body),
       history: engine.store.log(r.id).map((l) => ({ at: l.at, to: l.to_state, reason: l.reason, ...(l.node ? { steps: l.node } : {}) })),
       payout: engine.payouts.forGuest(r.id),
+      payoutExpected: (() => {
+        const ev2 = engine.store.event(r.event)!;
+        const e = r.came && !engine.payouts.planned(ev2.id) ? engine.payouts.expected(ev2) : null;
+        return e && e.each > 0 ? { amount: e.each } : null;
+      })(),
       network: "CKB testnet",
     };
   };
@@ -154,7 +159,11 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
   app.get("/api/events/:event/payouts", async (req, reply) => {
     const { event } = req.params as { event: string };
     if (!engine.store.event(event)) return fail(reply, new EngineError("BAD_REQUEST"));
-    return { event, ...engine.payouts.summary(event), network: "CKB testnet" };
+    const ev = engine.store.event(event)!;
+    const sum = engine.payouts.summary(event);
+    // Until the host's wallet has settled the no-shows' deposits the split is not final: what is owed is shown from the deposits as they stand.
+    const expected = sum.planned ? null : engine.payouts.expected(ev);
+    return { event, ...sum, expected, network: "CKB testnet" };
   });
 
   /** A host's wallet says it has sent a payment. */

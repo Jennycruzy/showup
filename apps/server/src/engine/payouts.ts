@@ -125,6 +125,21 @@ export class Payouts {
     return { planned: !!split, mode: split?.mode ?? this.noShowTo(eventId), pool: split?.pool ?? 0, attendees: split?.attendees ?? 0, each: split?.each ?? 0, hostPart: split?.host_part ?? 0, owed: by("owed"), sent: by("sent"), paid: by("paid"), promised: by("owed") + by("sent") + by("paid") };
   }
 
+  /**
+   * What the no-shows' money will come to, worked out from the deposits as they stand, before the host's wallet has settled them.
+   * This is what is owed while the host's wallet is closed. Null when nobody has been decided against yet.
+   */
+  expected(ev: EventRow): { pool: number; attendees: number; each: number; hostPart: number; mode: NoShowTo } | null {
+    const rsvps = this.store.rsvpsOf(ev.id);
+    const claimed = rsvps.filter((r) => r.state === "claimed_noshow" || r.state === "claimed_late_cancel" || r.pending_to === "claimed_noshow" || r.pending_to === "claimed_late_cancel");
+    if (claimed.length === 0) return null;
+    const attendees = rsvps.filter((r) => r.came === 1).length;
+    const mode = this.noShowTo(ev.id);
+    const pool = claimed.length * ev.deposit;
+    const split = splitNoShowMoney(pool, mode, attendees);
+    return { pool, attendees, each: split.each, hostPart: split.host, mode };
+  }
+
   /** What one attendee is getting from the no-shows. */
   forGuest(rsvpId: string): { amount: number; owed: number; sent: number; paid: number } {
     const sums = this.store.db.prepare("select state, coalesce(sum(amount),0) as total from payouts where rsvp = ? group by state").all(rsvpId) as unknown as { state: string; total: number }[];
