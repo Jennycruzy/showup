@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "check": "scripts/check-repo.sh --tree",
     "test:devnet": "bash scripts/test-devnet.sh",
-    "verify": "tsx scripts/verify.ts"
+    "verify": "tsx scripts/verify.ts",
+    "test:ui": "vite build --config apps/web/vite.config.ts && vitest run --config vitest.ui.config.ts"
   },
   "devDependencies": {
     "@biscuit-auth/biscuit-wasm": "^0.7.0",
