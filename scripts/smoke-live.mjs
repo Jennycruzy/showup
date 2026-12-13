@@ -9,6 +9,7 @@ export const DEFAULT_SITE = "https://showup.38-49-216-59.sslip.io";
 export const CHECKS = [
   { name: "the front page opens", path: "/", ok: (r) => r.status === 200 && /text\/html/.test(r.type) },
   { name: "the app opens, with or without the closing slash", path: "/app", ok: (r) => r.status === 200 && /text\/html/.test(r.type) },
+  { name: "the judge page opens", path: "/try", ok: (r) => r.status === 200 && /text\/html/.test(r.type) },
   { name: "the server is up and the keeper is running", path: "/api/health", ok: (r) => r.status === 200 && r.json?.ok === true && r.json?.keeper === "ok" },
   { name: "the network is named on the money screens", path: "/api/network", ok: (r) => r.status === 200 && r.json?.label === "CKB testnet" },
   { name: "the key that signs release notices is published", path: "/.well-known/showup-engine.json", ok: (r) => r.status === 200 && typeof r.json?.publicKey === "string" && r.json.publicKey.length >= 32 },

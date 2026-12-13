@@ -8,7 +8,7 @@ import { openDb } from "./engine/db.js";
 import { Engine } from "./engine/engine.js";
 import { FakeNetwork } from "./engine/fake.js";
 import { Store } from "./engine/store.js";
-import { OursDoorKeys, registerOursAdmin } from "./ours-admin.js";
+import { OursDoorKeys, registerJudgeEvents, registerOursAdmin } from "./ours-admin.js";
 
 const T0 = 1_790_000_000_000;
 function setup() {
@@ -76,5 +76,47 @@ describe("hosts we run", () => {
     const pass = (await s.app.inject({ url: "/api/ours/events/e1/door" })).json();
     expect(checkDoorPass(pass, "e1", s.engine.store.host("o1")!.door_pub, s.clock.now)).toBe("ok");
     expect((await s.app.inject({ url: "/api/ours/events/none/door" })).statusCode).toBe(404);
+  });
+});
+
+describe("the judge path", () => {
+  function judge(perHour = 20) {
+    const clock = { now: T0 };
+    const net = new FakeNetwork(() => clock.now);
+    const engine = new Engine(new Store(openDb(":memory:")), net, { sealKey: `0x${"07".repeat(32)}`, signKey: newSigningKey().secretKey, now: () => clock.now, followUp: { stepMs: 1, maxMs: 0 } });
+    const keys = new OursDoorKeys(join(mkdtempSync(join(tmpdir(), "judge-")), "keys.json"));
+    const warmed: string[] = [];
+    const app = Fastify();
+    registerJudgeEvents(app, engine, { keys, warm: (h) => void warmed.push(h), now: () => clock.now, perHour });
+    registerOursAdmin(app, engine, { adminKey: "admin", keys, now: () => clock.now });
+    return { app, engine, clock, warmed, keys };
+  }
+
+  it("makes a test event of the caller's own, labelled JUDGE, that starts in a few minutes, with no key", async () => {
+    const j = judge();
+    const res = await j.app.inject({ method: "POST", url: "/api/judge/event" });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    const ev = j.engine.store.event(body.id)!;
+    expect(ev).toMatchObject({ label: "JUDGE", deposit: 10, host: "judge-host" });
+    expect(ev.start - j.clock.now).toBe(12 * 60_000);
+    expect(j.engine.store.host("judge-host")?.ours).toBe(1);
+    expect(j.warmed).toContain("judge-host");
+  });
+
+  it("gives every judge a separate event, and a door code anyone may read", async () => {
+    const j = judge();
+    const a = (await j.app.inject({ method: "POST", url: "/api/judge/event" })).json();
+    const b = (await j.app.inject({ method: "POST", url: "/api/judge/event" })).json();
+    expect(a.id).not.toBe(b.id);
+    const pass = (await j.app.inject({ url: `/api/ours/events/${a.id}/door` })).json();
+    expect(pass.event).toBe(a.id);
+  });
+
+  it("limits one connection", async () => {
+    const j = judge(2);
+    expect((await j.app.inject({ method: "POST", url: "/api/judge/event" })).statusCode).toBe(200);
+    expect((await j.app.inject({ method: "POST", url: "/api/judge/event" })).statusCode).toBe(200);
+    expect((await j.app.inject({ method: "POST", url: "/api/judge/event" })).statusCode).toBe(429);
   });
 });

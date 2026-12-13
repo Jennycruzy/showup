@@ -4,6 +4,7 @@ import { CHECKS, smoke } from "./smoke-live.mjs";
 
 const good: Record<string, { status: number; type: string; body: unknown }> = {
   "/": { status: 200, type: "text/html", body: "<p>hi</p>" },
+  "/try": { status: 200, type: "text/html", body: "<p>try</p>" },
   "/app": { status: 200, type: "text/html", body: "<p>app</p>" },
   "/api/health": { status: 200, type: "application/json", body: { ok: true, keeper: "ok" } },
   "/api/network": { status: 200, type: "application/json", body: { label: "CKB testnet" } },

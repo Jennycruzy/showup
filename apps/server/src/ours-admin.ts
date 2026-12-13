@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { makeArrivedMark, makeDoorPass, newSigningKey } from "@showup/engine";
 import { z } from "zod";
 import type { Engine } from "./engine/engine.js";
+import { RateLimit } from "./limits.js";
 
 /** The door keys of the hosts we run. Real hosts keep their own door key in their browser; these live here, in a private file. */
 export class OursDoorKeys {
@@ -102,5 +103,40 @@ export function registerOursAdmin(app: FastifyInstance, engine: Engine, options:
     } catch (e) {
       return reply.code(409).send({ error: (e as { code?: string }).code ?? "BAD_REQUEST", message: (e as Error).message });
     }
+  });
+}
+
+export interface JudgeEventOptions {
+  keys: OursDoorKeys;
+  /** Makes the host's wallet ready in the background, so the judge does not wait for it. */
+  warm?: (hostId: string) => void;
+  hostId?: string;
+  perHour?: number;
+  now?: () => number;
+}
+
+/**
+ * The judge path: anyone can make a test event of their own, labelled JUDGE, that starts in a few minutes at a host we run.
+ * It is for trying the product with test money; it takes no key.
+ */
+export function registerJudgeEvents(app: FastifyInstance, engine: Engine, options: JudgeEventOptions): void {
+  const now = options.now ?? Date.now;
+  const hostId = options.hostId ?? "judge-host";
+  const limit = new RateLimit(options.perHour ?? 20, 3600_000, now);
+
+  const ensureHost = () => {
+    if (engine.store.host(hostId)) return;
+    engine.createHost({ id: hostId, name: "Judge test host", doorPub: options.keys.make(hostId), ours: true });
+  };
+  ensureHost();
+  options.warm?.(hostId);
+
+  app.post("/api/judge/event", async (req, reply) => {
+    if (!limit.hit(req.ip)) return reply.code(429).send({ error: "SLOW_DOWN", message: "Too many test events from this connection this hour." });
+    ensureHost();
+    const id = `try-${Math.random().toString(36).slice(2, 8)}`;
+    const start = now() + 12 * 60_000;
+    const ev = engine.createEvent({ id, host: hostId, title: "Judge test event", place: "Wherever you are", start, spots: 12, deposit: 10, grace_min: 10, free_cancel_h: 0, lock_window_h: 1, lock_close_min: 1, door_open_min: 15, noshow_to: "half", label: "JUDGE" });
+    return { id: ev.id, label: ev.label, start, network: "CKB testnet" };
   });
 }
