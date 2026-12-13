@@ -8,7 +8,7 @@ export interface LspPortOptions {
   /** The operator access token (read-only on channels). */
   operator: FiberRpc;
   /** An access client for the host's wallet, made from the token the engine holds for that host. */
-  hostRpc(hostId: string): FiberRpc | undefined;
+  hostRpc(hostId: string, hash: string): FiberRpc | undefined;
   /** Which host an invoice belongs to. */
   hostOf(hash: string): string | undefined;
   /** Runs the host-side action for hosts whose wallet we run. */
@@ -24,7 +24,7 @@ export class LspPorts implements NodePorts {
 
   private hostRpcFor(hash: string): FiberRpc {
     const host = this.o.hostOf(hash);
-    const rpc = host ? this.o.hostRpc(host) : undefined;
+    const rpc = host ? this.o.hostRpc(host, hash) : undefined;
     if (!rpc) throw new Error("no access to this host's wallet");
     return rpc;
   }

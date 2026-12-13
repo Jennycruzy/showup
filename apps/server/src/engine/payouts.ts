@@ -84,6 +84,16 @@ export class Payouts {
     const pool = claimed.length * ev.deposit;
     const split = splitNoShowMoney(pool, mode, attendees.length);
     this.store.db.prepare("insert into event_splits (event, planned_at, mode, pool, attendees, each, host_part) values (?,?,?,?,?,?,?)").run(ev.id, now, mode, pool, attendees.length, split.each, split.host);
+    // The no-show money sits in the receiving wallets that took those deposits; each payment is made from the wallet holding most of it that is left.
+    const available = new Map<number, number>();
+    for (const c of claimed) available.set(c.recv ?? 0, (available.get(c.recv ?? 0) ?? 0) + ev.deposit);
+    const pickWallet = (amount: number): number => {
+      const ranked = [...available.entries()].sort((a, b) => b[1] - a[1]);
+      const fit = ranked.find(([, left]) => left >= amount) ?? ranked[0];
+      if (!fit) return 0;
+      available.set(fit[0], fit[1] - amount);
+      return fit[0];
+    };
     if (split.each > 0) {
       for (const a of attendees) {
         const ready = (this.store.db.prepare("select id, amount, invoice, hash from payout_invoices where rsvp = ? and used = 0").all(a.id) as unknown as { id: number; amount: number; invoice: string; hash: string }[]);
@@ -91,7 +101,7 @@ export class Payouts {
         for (const chosen of plan.invoices) {
           const inv = ready.find((x) => String(x.id) === chosen.id)!;
           this.store.db.prepare("update payout_invoices set used = 1 where id = ?").run(inv.id);
-          this.store.db.prepare("insert into payouts (event, rsvp, amount, hash, invoice, state, created) values (?,?,?,?,?, 'owed', ?)").run(ev.id, a.id, inv.amount, inv.hash, inv.invoice, now);
+          this.store.db.prepare("insert into payouts (event, rsvp, amount, hash, invoice, recv, state, created) values (?,?,?,?,?,?, 'owed', ?)").run(ev.id, a.id, inv.amount, inv.hash, inv.invoice, pickWallet(inv.amount), now);
         }
         if (plan.short > 0) this.store.db.prepare("insert into payouts (event, rsvp, amount, state, created) values (?,?,?, 'owed', ?)").run(ev.id, a.id, plan.short, now);
       }

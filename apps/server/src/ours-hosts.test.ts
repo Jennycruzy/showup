@@ -39,6 +39,29 @@ describe("wallets we run", () => {
     expect(log.filter((l) => l === "save")).toHaveLength(2);
   });
 
+  it("keep a separate wallet for each receiving wallet of a host and route each deposit to the one that holds it", async () => {
+    const opened: string[] = [];
+    const log: string[] = [];
+    const where = new Map([["0xa", 0], ["0xb", 1]]);
+    const hosts = new OursHosts(
+      async (host, idx) => {
+        opened.push(`${host}:${idx}`);
+        return { ...fakeWallet(log), settle: async (hash: string) => void log.push(`settle ${idx}:${hash}`), tenantId: `t-${idx}` };
+      },
+      () => true,
+      (hash) => where.get(hash) ?? 0,
+    );
+    await hosts.makeInvoice("h", "0xa", 1, 1, 0);
+    await hosts.makeInvoice("h", "0xb", 1, 1, 1);
+    await hosts.settle("h", "0xa", "s");
+    await hosts.settle("h", "0xb", "s");
+    expect(opened.sort()).toEqual(["h:0", "h:1"]);
+    expect(log).toContain("settle 0:0xa");
+    expect(log).toContain("settle 1:0xb");
+    await new Promise((r) => setTimeout(r, 5));
+    expect(hosts.tenantIds()).toEqual(new Set(["t-0", "t-1"]));
+  });
+
   it("report which wallets are open, so the network service leaves them awake", async () => {
     const hosts = new OursHosts(async () => fakeWallet([]));
     expect(hosts.tenantIds().size).toBe(0);

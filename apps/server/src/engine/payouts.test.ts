@@ -198,3 +198,39 @@ describe("ready invoices", () => {
     expect(() => s.engine.payouts.setNoShowTo("e1", "everyone" as NoShowTo)).toThrow(PayoutError);
   });
 });
+
+describe("receiving wallets", () => {
+  it("take eight deposits each, then a new one, and every host counts on its own", () => {
+    const s = setup();
+    s.engine.createHost({ id: "h2", name: "Other", doorPub: doorKey.publicKey, ours: true });
+    const make = (n: number, host = "e1") => {
+      const r = s.engine.book(host, `g${n}`, "OURS");
+      s.store.db.prepare("update rsvps set invoice = 'inv' where id = ?").run(r.id);
+      return s.store.rsvp(r.id)!.hash;
+    };
+    const idx = Array.from({ length: 20 }, (_, n) => s.store.assignReceivingWallet("h1", make(n), 8));
+    expect(idx.filter((i) => i === 0)).toHaveLength(8);
+    expect(idx.filter((i) => i === 1)).toHaveLength(8);
+    expect(idx.filter((i) => i === 2)).toHaveLength(4);
+    const hash = make(99);
+    const again = s.store.assignReceivingWallet("h1", hash, 8);
+    expect(s.store.assignReceivingWallet("h1", hash, 8)).toBe(again);
+    expect(s.store.receivingWalletOf(hash)).toBe(again);
+    expect(s.store.receivingWalletOf("0xnothing")).toBe(0);
+  });
+
+  it("pay each share from the wallets that took the no-show money, the one holding most first", async () => {
+    const s = setup("came", 10);
+    const ids = await eventOf(s, 8, 2);
+    // The six no-shows were taken by two receiving wallets: 4 by the first, 2 by the second.
+    ids.slice(2).forEach((id, n) => s.store.db.prepare("update rsvps set recv = ? where id = ?").run(n < 4 ? 0 : 1, id));
+    await s.engine.tick();
+    await s.engine.tick();
+    const rows = s.store.db.prepare("select recv, sum(amount) as total from payouts where invoice is not null group by recv").all() as unknown as { recv: number; total: number }[];
+    const byWallet = Object.fromEntries(rows.map((r) => [r.recv, r.total]));
+    // Every payment is made from one of the two wallets that took the no-shows' money, the one holding most of it first.
+    expect(Object.keys(byWallet).map(Number).every((w) => w === 0 || w === 1)).toBe(true);
+    expect(byWallet[0] ?? 0).toBeGreaterThanOrEqual(byWallet[1] ?? 0);
+    expect(Object.values(byWallet).reduce((a, b) => a + b, 0)).toBe(60);
+  });
+});

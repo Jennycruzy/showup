@@ -133,19 +133,26 @@ const personEnv = {
     throw new Error("the test coins did not arrive");
   },
 };
-const oursHosts = new OursHosts(async (hostId) => {
-  const name = `ours-${hostId}`;
-  const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await Person.create(personEnv, name, 300n);
-  return walletFromPerson(person, config.LSP_RPC_URL);
-}, (hostId) => store.host(hostId)?.ours === 1);
+const walletName = (hostId: string, idx: number) => (idx === 0 ? `ours-${hostId}` : `ours-${hostId}-r${idx}`);
+const oursHosts = new OursHosts(
+  async (hostId, idx) => {
+    const name = walletName(hostId, idx);
+    const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await Person.create(personEnv, name, 300n);
+    return walletFromPerson(person, config.LSP_RPC_URL);
+  },
+  (hostId) => store.host(hostId)?.ours === 1,
+  (hash) => store.receivingWalletOf(hash),
+);
 // Wallets we run that already exist come back at start, so the keeper can finish decisions it recorded before a restart.
 for (const row of store.db.prepare("select id from hosts where ours = 1").all() as unknown as { id: string }[]) {
-  if (Person.exists(personEnv, `ours-${row.id}`)) void oursHosts.wallet(row.id).catch((e) => console.error(`host wallet for ${row.id} did not come back:`, String(e)));
+  for (let idx = 0; idx < 400 && Person.exists(personEnv, walletName(row.id, idx)); idx++) {
+    void oursHosts.wallet(row.id, idx).catch((e) => console.error(`host wallet for ${row.id} (${idx}) did not come back:`, String(e)));
+  }
 }
 const ports = new LspPorts({
   operator: node,
-  hostRpc: (hostId) => {
-    const ours = oursHosts.rpcFor(hostId);
+  hostRpc: (hostId, hash) => {
+    const ours = oursHosts.rpcFor(hostId, store.receivingWalletOf(hash));
     if (ours) return ours;
     const sealed = store.host(hostId)?.wallet_ref;
     return sealed ? new FiberRpc({ url: config.LSP_RPC_URL, token: openToken(sealed, config.ENGINE_SECRET_KEY) }) : undefined;
@@ -243,7 +250,8 @@ registerJudgeRoutes(app, judgePool);
 void judgePool.start().then(() => judgePool.refill());
 const judgeRefill = setInterval(() => judgePool.refill(), 30_000);
 registerEngineRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY), Date.now, {
-  makeOursInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs),
+  // A host's deposits are spread over receiving wallets, a new one each time the last is full (RECEIVING_WALLET_SIZE deposits each).
+  makeOursInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs, store.assignReceivingWallet(hostId, hash, config.RECEIVING_WALLET_SIZE)),
   sealKey: config.ENGINE_SECRET_KEY,
 });
 const oursKeys = new OursDoorKeys(`${config.DATA_DIR}/ours-door-keys.json`);

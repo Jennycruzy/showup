@@ -48,29 +48,39 @@ export function walletFromPerson(person: Person, lspRpcUrl: string): OursWallet 
   };
 }
 
+/** The name a receiving wallet goes by: the host's own for the first, then one more for each further wallet. */
+export const walletKey = (hostId: string, idx: number): string => (idx === 0 ? hostId : `${hostId}#${idx}`);
+
+/**
+ * The wallets of the hosts we run. A host has one receiving wallet at first and another each time the last one is full, so no wallet
+ * holds a long history (a wallet gets slower with every deposit it has held).
+ */
 export class OursHosts {
   private readonly wallets = new Map<string, Promise<OursWallet>>();
   private readonly ready = new Map<string, OursWallet>();
 
   constructor(
-    private readonly open: (hostId: string) => Promise<OursWallet>,
+    private readonly open: (hostId: string, idx: number) => Promise<OursWallet>,
     /** Only these hosts have a wallet that we run. For every other host nothing is ever made or touched. */
     private readonly isOurs: (hostId: string) => boolean = () => true,
+    /** Which receiving wallet holds a deposit's invoice (or pays a payout's invoice). */
+    private readonly receivingWalletOf: (hash: string) => number = () => 0,
   ) {}
 
-  wallet(hostId: string): Promise<OursWallet> {
+  wallet(hostId: string, idx = 0): Promise<OursWallet> {
     if (!this.isOurs(hostId)) return Promise.reject(new Error("this host's wallet is not one we run"));
-    let w = this.wallets.get(hostId);
+    const key = walletKey(hostId, idx);
+    let w = this.wallets.get(key);
     if (!w) {
-      w = this.open(hostId);
-      this.wallets.set(hostId, w);
-      w.then((opened) => this.ready.set(hostId, opened), () => this.wallets.delete(hostId));
+      w = this.open(hostId, idx);
+      this.wallets.set(key, w);
+      w.then((opened) => this.ready.set(key, opened), () => this.wallets.delete(key));
     }
     return w;
   }
 
-  async makeInvoice(hostId: string, hash: string, amountCkb: number, finalDeltaMs: number): Promise<string> {
-    return (await this.wallet(hostId)).makeInvoice(hash, amountCkb, finalDeltaMs);
+  async makeInvoice(hostId: string, hash: string, amountCkb: number, finalDeltaMs: number, idx = 0): Promise<string> {
+    return (await this.wallet(hostId, idx)).makeInvoice(hash, amountCkb, finalDeltaMs);
   }
 
   /** Writes every open wallet's state to disk. Run before the server stops. */
@@ -83,32 +93,31 @@ export class OursHosts {
     return new Set([...this.ready.values()].map((w) => w.tenantId));
   }
 
-  /** The access client for a host we run, for reading its invoices. Undefined for any other host. */
-  rpcFor(hostId: string): FiberRpc | undefined {
-    return this.ready.get(hostId)?.rpc();
+  /** The access client for a host's receiving wallet, for reading its invoices. Undefined for any other host. */
+  rpcFor(hostId: string, idx = 0): FiberRpc | undefined {
+    return this.ready.get(walletKey(hostId, idx))?.rpc();
   }
 
   async settle(hostId: string, hash: string, secret: string): Promise<boolean> {
     if (!this.isOurs(hostId)) return false;
-    await (await this.wallet(hostId)).settle(hash, secret);
+    await (await this.wallet(hostId, this.receivingWalletOf(hash))).settle(hash, secret);
     return true;
   }
 
   async pay(hostId: string, invoice: string, hash: string, amountCkb: number): Promise<boolean> {
     if (!this.isOurs(hostId)) return false;
-    await (await this.wallet(hostId)).pay(invoice, amountCkb, hash);
+    await (await this.wallet(hostId, this.receivingWalletOf(hash))).pay(invoice, amountCkb, hash);
     return true;
   }
 
   async delivered(hostId: string, hash: string): Promise<boolean> {
     if (!this.isOurs(hostId)) return false;
-    return (await this.wallet(hostId)).delivered(hash);
+    return (await this.wallet(hostId, this.receivingWalletOf(hash))).delivered(hash);
   }
 
   async cancel(hostId: string, hash: string): Promise<boolean> {
     if (!this.isOurs(hostId)) return false;
-    await (await this.wallet(hostId)).cancel(hash);
+    await (await this.wallet(hostId, this.receivingWalletOf(hash))).cancel(hash);
     return true;
   }
 }
-

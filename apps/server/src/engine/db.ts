@@ -48,6 +48,7 @@ create table if not exists rsvps (
   locked_at integer,
   refund_by integer,
   came integer not null default 0,
+  recv integer,
   decided_at integer,
   created integer not null
 );
@@ -85,6 +86,7 @@ create table if not exists payouts (
   amount integer not null,
   hash text unique,
   invoice text,
+  recv integer not null default 0,
   state text not null check (state in ('owed','sent','paid')),
   created integer not null,
   sent_at integer,
@@ -169,6 +171,8 @@ const ADDED: [table: string, column: string, definition: string][] = [
   ["rsvps", "refund_by", "integer"],
   ["rsvps", "came", "integer not null default 0"],
   ["events", "noshow_to", "text not null default 'half'"],
+  ["rsvps", "recv", "integer"],
+  ["payouts", "recv", "integer not null default 0"],
 ];
 
 export function migrate(db: DatabaseSync): void {

@@ -50,6 +50,8 @@ export interface RsvpRow {
   decided_at: number | null;
   /** 1 once the guest checked in or was marked Arrived. */
   came?: number;
+  /** The receiving wallet of the host that holds this deposit (null: the first). */
+  recv?: number | null;
   created: number;
 }
 
@@ -153,6 +155,28 @@ export class Store {
 
   notices(rsvp: string): { kind: string; body: unknown; at: number }[] {
     return (this.db.prepare("select kind, body_json, at from notices where rsvp = ? order by id").all(rsvp) as unknown as { kind: string; body_json: string; at: number }[]).map((n) => ({ kind: n.kind, body: JSON.parse(n.body_json), at: n.at }));
+  }
+
+  /**
+   * Which of the host's receiving wallets takes this deposit: the first with room (`size` deposits each), else a new one.
+   * Chosen and written in one step, so deposits asked for at the same moment never pick the same full wallet.
+   */
+  assignReceivingWallet(hostId: string, hash: string, size: number): number {
+    const rows = this.db
+      .prepare("select coalesce(r.recv, 0) as idx, count(*) as n from rsvps r join events e on e.id = r.event where e.host = ? and (r.recv is not null or r.invoice is not null) and r.hash != ? group by coalesce(r.recv, 0)")
+      .all(hostId, hash) as unknown as { idx: number; n: number }[];
+    const open = [...rows].sort((a, b) => a.idx - b.idx).find((w) => w.n < size);
+    const idx = open ? open.idx : rows.length === 0 ? 0 : Math.max(...rows.map((w) => w.idx)) + 1;
+    this.db.prepare("update rsvps set recv = ? where hash = ?").run(idx, hash);
+    return idx;
+  }
+
+  /** The receiving wallet that holds this deposit's invoice, or, for a payout invoice, the wallet that pays it. */
+  receivingWalletOf(hash: string): number {
+    const r = this.db.prepare("select recv from rsvps where hash = ?").get(hash) as unknown as { recv: number | null } | undefined;
+    if (r) return r.recv ?? 0;
+    const p = this.db.prepare("select recv from payouts where hash = ?").get(hash) as unknown as { recv: number } | undefined;
+    return p?.recv ?? 0;
   }
 
   /** A published proof that a deposit was taken after it was released. One per deposit. */
