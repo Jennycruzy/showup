@@ -1,0 +1,463 @@
+{
+ "id": "p-mxlmwymo",
+ "label": "JUDGE",
+ "network": "CKB testnet",
+ "n": 50,
+ "event": "proof-mxlmwymo",
+ "stage": "done",
+ "startedAt": 1797153706320,
+ "finishedAt": 1797154173445,
+ "rows": [
+  {
+   "n": 1,
+   "rsvp": "64b2c694-cd88-466a-ba10-5b06e81db45e",
+   "plan": "come",
+   "lockMs": 43882,
+   "state": "released_checkin",
+   "decideMs": 43688,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 2,
+   "rsvp": "15c5906d-99ed-4159-ba52-0cefc5bc6633",
+   "plan": "no-show",
+   "lockMs": 57532,
+   "state": "claimed_noshow",
+   "decideMs": 26278,
+   "moneyBackMs": null
+  },
+  {
+   "n": 3,
+   "rsvp": "62c56b58-17f3-491a-85e8-7cfdad49611c",
+   "plan": "come",
+   "lockMs": 57556,
+   "state": "released_checkin",
+   "decideMs": 34041,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 4,
+   "rsvp": "daa0a30c-11f0-4fa1-b0c2-6a82cc1bd447",
+   "plan": "no-show",
+   "lockMs": 57550,
+   "state": "claimed_noshow",
+   "decideMs": 36414,
+   "moneyBackMs": null
+  },
+  {
+   "n": 5,
+   "rsvp": "97288cfa-5e7e-4c4e-bb51-7354436a5f35",
+   "plan": "come",
+   "lockMs": 57542,
+   "state": "released_checkin",
+   "decideMs": 43650,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 6,
+   "rsvp": "fc9e43bc-21e7-45b4-bb29-7f033afa9d2c",
+   "plan": "no-show",
+   "lockMs": 68028,
+   "state": "claimed_noshow",
+   "decideMs": 46230,
+   "moneyBackMs": null
+  },
+  {
+   "n": 7,
+   "rsvp": "e517a97c-b70d-44f8-b28b-0cd4ec5fc1ab",
+   "plan": "come",
+   "lockMs": 68263,
+   "state": "released_checkin",
+   "decideMs": 43645,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 8,
+   "rsvp": "c648ce84-e837-4376-af25-0467561ea3e1",
+   "plan": "no-show",
+   "lockMs": 68240,
+   "state": "claimed_noshow",
+   "decideMs": 46881,
+   "moneyBackMs": null
+  },
+  {
+   "n": 9,
+   "rsvp": "64755ae2-2d81-4eaf-84dd-e39994acb017",
+   "plan": "come",
+   "lockMs": 73784,
+   "state": "released_checkin",
+   "decideMs": 34013,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 10,
+   "rsvp": "c26d4c13-56a2-464d-93a0-6c6e39576ccb",
+   "plan": "no-show",
+   "lockMs": 56588,
+   "state": "claimed_noshow",
+   "decideMs": 26276,
+   "moneyBackMs": null
+  },
+  {
+   "n": 11,
+   "rsvp": "aa90dac9-9f26-423b-b875-679f230f3ce3",
+   "plan": "come",
+   "lockMs": 88165,
+   "state": "released_checkin",
+   "decideMs": 43907,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 12,
+   "rsvp": "ac386f37-3ee7-44ef-a4a0-419b85624777",
+   "plan": "no-show",
+   "lockMs": 95139,
+   "state": "claimed_noshow",
+   "decideMs": 47107,
+   "moneyBackMs": null
+  },
+  {
+   "n": 13,
+   "rsvp": "33dda44b-2e1d-431a-9de7-ee29f4e34caf",
+   "plan": "come",
+   "lockMs": 87471,
+   "state": "released_checkin",
+   "decideMs": 43898,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 14,
+   "rsvp": "441a4484-c69c-4f8f-82a7-524f0b512bc3",
+   "plan": "no-show",
+   "lockMs": 94910,
+   "state": "claimed_noshow",
+   "decideMs": 47105,
+   "moneyBackMs": null
+  },
+  {
+   "n": 15,
+   "rsvp": "c0707f2b-46be-4a40-af4b-a807c6f8102f",
+   "plan": "come",
+   "lockMs": 87459,
+   "state": "released_checkin",
+   "decideMs": 43887,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 16,
+   "rsvp": "04671183-01d7-4c55-a22b-6bd313febfad",
+   "plan": "no-show",
+   "lockMs": 87447,
+   "state": "claimed_noshow",
+   "decideMs": 36371,
+   "moneyBackMs": null
+  },
+  {
+   "n": 17,
+   "rsvp": "fe964c4c-fa00-40d9-b8eb-de10f1baeb0b",
+   "plan": "come",
+   "lockMs": 80961,
+   "state": "released_checkin",
+   "decideMs": 43596,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 18,
+   "rsvp": "038a15c8-47b9-4567-ab3f-79f842362894",
+   "plan": "no-show",
+   "lockMs": 74173,
+   "state": "claimed_noshow",
+   "decideMs": 36384,
+   "moneyBackMs": null
+  },
+  {
+   "n": 19,
+   "rsvp": "26d73793-68d9-4289-83b1-f9bb7a2db126",
+   "plan": "come",
+   "lockMs": 79732,
+   "state": "released_checkin",
+   "decideMs": 43587,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 20,
+   "rsvp": "d7dfe4bc-201b-4c79-b8f7-1db4c6829c7d",
+   "plan": "no-show",
+   "lockMs": 80194,
+   "state": "claimed_noshow",
+   "decideMs": 47097,
+   "moneyBackMs": null
+  },
+  {
+   "n": 21,
+   "rsvp": "4d2eb933-2bd4-410f-b25d-33651c281f69",
+   "plan": "come",
+   "lockMs": 80189,
+   "state": "released_checkin",
+   "decideMs": 43579,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 22,
+   "rsvp": "f90e09c8-0906-4169-b605-b193d993fe96",
+   "plan": "no-show",
+   "lockMs": 80145,
+   "state": "claimed_noshow",
+   "decideMs": 46712,
+   "moneyBackMs": null
+  },
+  {
+   "n": 23,
+   "rsvp": "0a7de602-2f57-49c6-817b-a487951e12d5",
+   "plan": "come",
+   "lockMs": 80167,
+   "state": "released_checkin",
+   "decideMs": 24876,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 24,
+   "rsvp": "a410b6e3-12f8-4500-94fa-1c956cc62ed7",
+   "plan": "no-show",
+   "lockMs": 80147,
+   "state": "claimed_noshow",
+   "decideMs": 35373,
+   "moneyBackMs": null
+  },
+  {
+   "n": 25,
+   "rsvp": "30cb8bf4-39f6-4dc6-b1ac-26d245fc9d97",
+   "plan": "come",
+   "lockMs": 89012,
+   "state": "released_checkin",
+   "decideMs": 33943,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 26,
+   "rsvp": "5d4fb0dc-eeda-4e08-9067-5606de5d1f06",
+   "plan": "no-show",
+   "lockMs": 88152,
+   "state": "claimed_noshow",
+   "decideMs": 36378,
+   "moneyBackMs": null
+  },
+  {
+   "n": 27,
+   "rsvp": "44bda6ba-72f7-425e-97ce-f865a1cd7da7",
+   "plan": "come",
+   "lockMs": 89004,
+   "state": "released_checkin",
+   "decideMs": 43557,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 28,
+   "rsvp": "3712a02b-cac5-4be1-8d17-ab3c43baeb23",
+   "plan": "no-show",
+   "lockMs": 73337,
+   "state": "claimed_noshow",
+   "decideMs": 26267,
+   "moneyBackMs": null
+  },
+  {
+   "n": 29,
+   "rsvp": "264e5527-5c60-4d0d-b0f4-0dae2e132246",
+   "plan": "come",
+   "lockMs": 89008,
+   "state": "released_checkin",
+   "decideMs": 43550,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 30,
+   "rsvp": "d1a9d2b4-55ea-41da-b48d-bf05723fbc4d",
+   "plan": "no-show",
+   "lockMs": 88994,
+   "state": "claimed_noshow",
+   "decideMs": 36381,
+   "moneyBackMs": null
+  },
+  {
+   "n": 31,
+   "rsvp": "f020575b-c05f-4a74-807f-81b1e3450780",
+   "plan": "come",
+   "lockMs": 100283,
+   "state": "released_checkin",
+   "decideMs": 43544,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 32,
+   "rsvp": "b88c1b11-7d3d-44b8-a21a-4751326646d5",
+   "plan": "no-show",
+   "lockMs": 102692,
+   "state": "claimed_noshow",
+   "decideMs": 36407,
+   "moneyBackMs": null
+  },
+  {
+   "n": 33,
+   "rsvp": "3535b3b2-3720-4f19-979c-40de051d84e1",
+   "plan": "come",
+   "lockMs": 93537,
+   "state": "released_checkin",
+   "decideMs": 43537,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 34,
+   "rsvp": "06d741d4-a790-4f33-966b-a384f7e9202c",
+   "plan": "no-show",
+   "lockMs": 93247,
+   "state": "claimed_noshow",
+   "decideMs": 47100,
+   "moneyBackMs": null
+  },
+  {
+   "n": 35,
+   "rsvp": "c71ef62c-2240-42f0-9237-660fbba2ea88",
+   "plan": "come",
+   "lockMs": 93722,
+   "state": "released_checkin",
+   "decideMs": 24833,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 36,
+   "rsvp": "3f7c02d0-1be0-4785-be8e-6e7c9e497bc2",
+   "plan": "no-show",
+   "lockMs": 94716,
+   "state": "claimed_noshow",
+   "decideMs": 47102,
+   "moneyBackMs": null
+  },
+  {
+   "n": 37,
+   "rsvp": "67d37fee-e078-4c10-b0f5-56fc01b6136b",
+   "plan": "come",
+   "lockMs": 93817,
+   "state": "released_checkin",
+   "decideMs": 43523,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 38,
+   "rsvp": "4f55c4a1-3e1e-4f01-821b-8e706b130274",
+   "plan": "no-show",
+   "lockMs": 86092,
+   "state": "claimed_noshow",
+   "decideMs": 26258,
+   "moneyBackMs": null
+  },
+  {
+   "n": 39,
+   "rsvp": "c37b980f-da99-4ae9-9229-c5750d2b7d0a",
+   "plan": "come",
+   "lockMs": 93187,
+   "state": "released_checkin",
+   "decideMs": 43516,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 40,
+   "rsvp": "e5915ec8-10e2-437f-8b39-134c6afd45ed",
+   "plan": "no-show",
+   "lockMs": 93256,
+   "state": "claimed_noshow",
+   "decideMs": 24918,
+   "moneyBackMs": null
+  },
+  {
+   "n": 41,
+   "rsvp": "762a7b2d-a27f-4dd6-9b33-e00b097f34bb",
+   "plan": "come",
+   "lockMs": 92899,
+   "state": "released_checkin",
+   "decideMs": 43506,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 42,
+   "rsvp": "839fdad5-24d8-4c95-bc7c-3d92a22a0c2d",
+   "plan": "no-show",
+   "lockMs": 93190,
+   "state": "claimed_noshow",
+   "decideMs": 36391,
+   "moneyBackMs": null
+  },
+  {
+   "n": 43,
+   "rsvp": "deec2424-5a53-4aa9-966d-9459718fc9aa",
+   "plan": "come",
+   "lockMs": 84810,
+   "state": "released_checkin",
+   "decideMs": 43499,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 44,
+   "rsvp": "9122244f-a249-4664-a8cf-c2070a566a82",
+   "plan": "no-show",
+   "lockMs": 93249,
+   "state": "claimed_noshow",
+   "decideMs": 15743,
+   "moneyBackMs": null
+  },
+  {
+   "n": 45,
+   "rsvp": "8f461161-2a3d-4792-9666-45a964d469a3",
+   "plan": "come",
+   "lockMs": 93252,
+   "state": "released_checkin",
+   "decideMs": 24796,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 46,
+   "rsvp": "1c12a656-739e-4577-93da-1de222146d6e",
+   "plan": "no-show",
+   "lockMs": 93529,
+   "state": "claimed_noshow",
+   "decideMs": 36420,
+   "moneyBackMs": null
+  },
+  {
+   "n": 47,
+   "rsvp": "50e32554-728e-45da-b591-c912d0839688",
+   "plan": "come",
+   "lockMs": 93262,
+   "state": "released_checkin",
+   "decideMs": 43487,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 48,
+   "rsvp": "53caf064-ad8f-4a01-9c0e-0e1d7e362b50",
+   "plan": "no-show",
+   "lockMs": 92892,
+   "state": "claimed_noshow",
+   "decideMs": 36389,
+   "moneyBackMs": null
+  },
+  {
+   "n": 49,
+   "rsvp": "e15bae31-9ad6-4cd0-995f-d97f45240927",
+   "plan": "come",
+   "lockMs": 79742,
+   "state": "released_checkin",
+   "decideMs": 12286,
+   "moneyBackMs": 10397
+  },
+  {
+   "n": 50,
+   "rsvp": "34eb1fd3-ff11-4cef-9822-b7e2fed527d8",
+   "plan": "no-show",
+   "lockMs": 77098,
+   "state": "claimed_noshow",
+   "decideMs": 15734,
+   "moneyBackMs": null
+  }
+ ],
+ "allLockedMs": 102692
+}
