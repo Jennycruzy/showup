@@ -1,6 +1,6 @@
 // A wallet that lives in a server process: made once, kept on disk, restored on every start.
 // Used for the hosts and guests we run ourselves. Node only.
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ccc } from "@ckb-ccc/core";
 import { MemoryStorage, fiberlsp } from "fiber-lsp-sdk";
@@ -133,6 +133,25 @@ export class Person {
       writePrivate(Person.file(this.env, this.name), JSON.stringify(body));
     });
     return this.saving;
+  }
+
+  /**
+   * Hands this wallet over: exports its whole state under `password` for the new owner's browser. The caller then calls `forget`,
+   * so no copy of the key stays on this machine.
+   */
+  async handover(password: string): Promise<{ key: Hex; tenantId: string; channelId: Hex; token: string | undefined; backup: string }> {
+    return { key: this.key, tenantId: this.tenantId, channelId: this.channelId, token: this.token, backup: await this.storage.exportBackup(password) };
+  }
+
+  /** Closes this wallet here and removes every file that holds its key or state. */
+  async forget(): Promise<void> {
+    await this.saving.catch(() => undefined);
+    await this.lsp.cleanup(this.tenantId).catch(() => undefined);
+    for (const file of [Person.file(this.env, this.name), join(this.env.dir, `${this.name}.key`)]) {
+      if (!existsSync(file)) continue;
+      writeFileSync(file, "0".repeat(Math.max(64, statSync(file).size))); // overwritten before it is removed
+      unlinkSync(file);
+    }
   }
 
   /** Cancels a held invoice the way the engine does. */

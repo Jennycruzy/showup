@@ -4,7 +4,7 @@ import { FiberRpc, sleepIdleWallets } from "@showup/fiber";
 import { ccc } from "@ckb-ccc/core";
 import { CKB, rpcCall } from "@showup/wallet";
 import { Person, loadTestnetNetwork, type LspNetwork } from "@showup/wallet/node";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { publicKeyOf } from "@showup/engine";
 import { buildApp, type Deps } from "./app.js";
 import { openDb } from "./engine/db.js";
@@ -15,6 +15,8 @@ import { LspPorts } from "./engine/lsp-ports.js";
 import { Store } from "./engine/store.js";
 import { openToken, registerEngineRoutes } from "./engine-routes.js";
 import { registerProofRoutes } from "./proofs.js";
+import { JudgePool } from "./judge-pool.js";
+import { registerJudgeRoutes } from "./judge-routes.js";
 import { OursHosts, walletFromPerson } from "./ours-hosts.js";
 import { OursDoorKeys, registerOursAdmin } from "./ours-admin.js";
 import { readConfig } from "./config.js";
@@ -163,6 +165,7 @@ const shutDown = () => {
   closing ??= (async () => {
     keeper.stop();
     clearInterval(janitor);
+    clearInterval(judgeRefill);
     // A decision is written before it is carried out, so stopping here loses nothing: the keeper finishes it after the start.
     await app.close().catch(() => undefined);
     process.exit(0);
@@ -187,6 +190,20 @@ const app = buildApp({
 });
 
 registerProofRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY));
+// Judge wallets: kept ready so a judge can lock a deposit in seconds.
+const judgePool = new JudgePool({
+  size: config.JUDGE_POOL_SIZE,
+  make: (name) => Person.create(personEnv, name, 300n),
+  restore: async () => {
+    const dir = personEnv.dir;
+    const names = existsSync(dir) ? readdirSync(dir).filter((f) => /^judge-.*\.json$/.test(f)).map((f) => f.replace(/\.json$/, "")) : [];
+    return Promise.all(names.map((n) => Person.restore(personEnv, n)));
+  },
+  log: (t) => console.log(t),
+});
+registerJudgeRoutes(app, judgePool);
+void judgePool.start().then(() => judgePool.refill());
+const judgeRefill = setInterval(() => judgePool.refill(), 30_000);
 registerEngineRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY), Date.now, {
   makeOursInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs),
   sealKey: config.ENGINE_SECRET_KEY,

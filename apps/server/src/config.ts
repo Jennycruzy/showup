@@ -27,6 +27,8 @@ const schema = z.object({
   FAUCET_WALLETS_PER_IP_DAY: z.coerce.number().int().positive().default(5),
   /** Turns on the cheat-check test: our own deposits that are released get settled anyway. Off everywhere that matters. */
   ATTACK_TEST: z.enum(["0", "1"]).default("0"),
+  /** Judge test wallets kept ready. */
+  JUDGE_POOL_SIZE: z.coerce.number().int().min(0).max(30).default(10),
   FAUCET_AMOUNT_CKB: z.coerce.number().int().positive().default(600),
 });
 
