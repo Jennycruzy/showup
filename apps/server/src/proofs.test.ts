@@ -63,6 +63,12 @@ describe("a deposit taken after it was released", () => {
     expect((await post(s, { receipt: { ...s.receipt, outcome: "released_cancel" }, preimage: s.secret })).statusCode).toBe(400);
   });
 
+  it("is accepted from a check-in receipt, which is a release too", async () => {
+    const s = await setup();
+    const checkin = signNotice({ rsvp: s.r.id, hash: s.row.hash, kind: "checked_in", outcome: "released_checkin", at: 1 }, sign.secretKey);
+    expect((await post(s, { receipt: checkin, preimage: s.secret })).statusCode).toBe(200);
+  });
+
   it("is refused when the receipt is not a release", async () => {
     const s = await setup();
     const claim = signNotice({ rsvp: s.r.id, hash: s.row.hash, kind: "released", outcome: "claimed_noshow", at: 1 }, sign.secretKey);

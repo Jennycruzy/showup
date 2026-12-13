@@ -25,6 +25,8 @@ const schema = z.object({
   /** Test coins handed to a new wallet, in CKB. */
   /** How many wallets one connection may fund per day. */
   FAUCET_WALLETS_PER_IP_DAY: z.coerce.number().int().positive().default(5),
+  /** Turns on the cheat-check test: our own deposits that are released get settled anyway. Off everywhere that matters. */
+  ATTACK_TEST: z.enum(["0", "1"]).default("0"),
   FAUCET_AMOUNT_CKB: z.coerce.number().int().positive().default(600),
 });
 

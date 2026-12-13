@@ -55,6 +55,12 @@ describe("taking a refund back", () => {
     expect(approveRefund).toHaveBeenCalledTimes(3);
   });
 
+  it("says the deposit was taken when the payment finished as paid", async () => {
+    const paid = { ...info(true), status: "Success" };
+    await expect(finishRefund({ approveRefund: async () => paid }, hash, { sleep: async () => {} })).rejects.toMatchObject({ code: "TAKEN_AFTER_RELEASE" });
+    await expect(finishRefunds({ approveRefunds: async () => [info(true), paid] }, [hash, hash], { sleep: async () => {} })).rejects.toMatchObject({ code: "TAKEN_AFTER_RELEASE" });
+  });
+
   it("says the refund is pending when it takes too long", async () => {
     let t = 0;
     await expect(finishRefund({ approveRefund: async () => info(false) }, hash, { timeoutMs: 100, sleep: async () => void (t += 60), now: () => t })).rejects.toMatchObject({ code: "REFUND_PENDING" });

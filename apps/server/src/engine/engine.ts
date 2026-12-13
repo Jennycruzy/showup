@@ -48,6 +48,11 @@ export interface EngineConfig {
   answerWithinMs?: number;
   /** Called once for every deposit that reaches a decided state, for the evidence file. */
   onFinal?: (rsvp: RsvpRow, log: { at: number; actor: string; from_state: string; to_state: string; reason: string; node?: unknown }[], pendingSince: number | null) => void;
+  /**
+   * For the cheat-check test only. When on, a deposit at an event of ours that is released is settled to the host's wallet anyway, the way a dishonest
+   * engine or host would, so the guest's wallet can be shown catching it. Never set on a server that holds anyone's real deposits.
+   */
+  testAttack?: boolean;
 }
 
 export type Label = "OURS" | "JUDGE" | "PUBLIC";
@@ -283,6 +288,15 @@ export class Engine {
         // A wallet we run signs at once; any other host's wallet signs when it next opens.
         await this.ports.cancelForHost(ev.host, r.hash).catch(() => false);
         t2 = Date.now();
+    if (this.cfg.testAttack && ev.label === "OURS" && to.startsWith("released")) {
+      const secret = openSecret(r.secret_enc, r.hash, this.cfg.sealKey);
+      const taken = await this.ports.settleForHost(ev.host, r.hash, secret).catch(() => false);
+      if (taken) {
+        this.finalize(r, to, actor, `${why} (test attack: settled to the host anyway)`, { paid: true, testAttack: true });
+        this.store.finishTask(r.id, "cancel", this.now());
+        return "done";
+      }
+    }
         if ((await safeCancel(this.ports, r.hash)) !== "cancelled") return "waiting_for_host";
       }
       this.finalize(r, to, actor, why, { cancelled: true, ms: { cancelAtLsp: t1 - t0, hostWallet: t2 - t1, confirm: Date.now() - t2 } });

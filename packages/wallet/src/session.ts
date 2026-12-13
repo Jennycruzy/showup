@@ -1,7 +1,12 @@
 import type { FiberLspClient, Hex, ParsedInvoice, PaymentInfo } from "fiber-lsp-sdk";
 
 /** The codes a screen turns into a plain sentence. */
-export type WalletCode = "ROUTE_REFUSED" | "LOCK_FAILED" | "NO_ROUTE" | "REFUND_PENDING" | "NOT_READY";
+export type WalletCode = "ROUTE_REFUSED" | "LOCK_FAILED" | "NO_ROUTE" | "REFUND_PENDING" | "NOT_READY" | "TAKEN_AFTER_RELEASE";
+
+/** A payment that finished as paid, not as refunded. */
+const settled = (info: Pick<PaymentInfo, "status">): boolean => info.status === "Success" || info.status === "Paid";
+
+const taken = (): WalletError => new WalletError("TAKEN_AFTER_RELEASE", "This deposit was taken after it was released.");
 
 export class WalletError extends Error {
   constructor(
@@ -56,6 +61,7 @@ export async function finishRefund(
   const end = now() + timeoutMs;
   for (;;) {
     const info = await client.approveRefund({ paymentHash });
+    if (settled(info)) throw taken();
     if (info.complete) return info;
     if (now() > end) throw new WalletError("REFUND_PENDING", "Released. It's back in your wallet as soon as this page finishes syncing.");
     await sleep(intervalMs);
@@ -81,6 +87,7 @@ export async function finishRefunds(
   const end = now() + timeoutMs;
   for (;;) {
     const infos = await client.approveRefunds({ paymentHashes });
+    if (infos.some(settled)) throw taken();
     if (infos.every((i) => i.complete)) return infos;
     if (now() > end) throw new WalletError("REFUND_PENDING", "Released. It's back in your wallet as soon as this page finishes syncing.");
     await sleep(intervalMs);

@@ -20,7 +20,7 @@ export function registerProofRoutes(app: FastifyInstance, engine: Engine, signPu
     if (!body.success) return refuse(reply, "That is not a release receipt with a secret.");
     const { receipt, preimage } = body.data;
     if (!verifyNotice(receipt as Notice, signPublicKey)) return refuse(reply, "The receipt's signature does not match our published key.");
-    if (receipt.kind !== "released" || !receipt.outcome.startsWith("released")) return refuse(reply, "That receipt is not a release.");
+    if (!receipt.outcome.startsWith("released")) return refuse(reply, "That receipt is not a release.");
     if (hashOfSecret(preimage).toLowerCase() !== receipt.hash.toLowerCase()) return refuse(reply, "That secret does not belong to this deposit.");
     const r = engine.store.rsvp(receipt.rsvp);
     if (!r || r.hash.toLowerCase() !== receipt.hash.toLowerCase()) return refuse(reply, "We have no deposit with that receipt.");

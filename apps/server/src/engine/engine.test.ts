@@ -508,3 +508,33 @@ describe("what the nodes really read back", () => {
     });
   }
 });
+
+describe("the cheat-check test switch", () => {
+  const settledAnyway = async (label: "OURS" | "PUBLIC", on: boolean) => {
+    // The switch looks at the event's label: only events we made.
+    const s = setup({ ours: true });
+    const engine2 = new Engine(s.engine.store, s.net, { sealKey, signKey: engineKey.secretKey, now: () => s.clock.now, followUp: { stepMs: 1, maxMs: 0 }, testAttack: on });
+    const r = await lockOne(s);
+    s.store.db.prepare("update events set label = ? where id = ?").run(label, "e1");
+    s.clock.now = START - 5 * MINUTE;
+    await engine2.checkIn(r.id, makeDoorPass("e1", s.clock.now, doorKey.secretKey));
+    return { net: s.net, rsvp: s.store.rsvp(r.id)!, notices: s.store.notices(r.id) };
+  };
+
+  it("is off by default: a check-in cancels the invoice and the host is never paid", async () => {
+    const out = await settledAnyway("OURS", false);
+    expect(out.rsvp.state).toBe("released_checkin");
+    expect(out.net.settleCalls).toHaveLength(0);
+  });
+
+  it("when on, settles a released deposit of ours to the host anyway, with the release receipt signed", async () => {
+    const out = await settledAnyway("OURS", true);
+    expect(out.net.settleCalls).toHaveLength(1);
+    expect(out.notices.some((n) => (n.body as { outcome: string }).outcome === "released_checkin")).toBe(true);
+  });
+
+  it("never touches a deposit at an event that is not ours, even when on", async () => {
+    const out = await settledAnyway("PUBLIC", true);
+    expect(out.net.settleCalls).toHaveLength(0);
+  });
+});
