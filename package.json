@@ -13,10 +13,13 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "check": "scripts/check-repo.sh --tree",
-    "test:devnet": "bash scripts/test-devnet.sh"
+    "test:devnet": "bash scripts/test-devnet.sh",
+    "verify": "tsx scripts/verify.ts"
   },
   "devDependencies": {
     "@biscuit-auth/biscuit-wasm": "^0.7.0",
+    "@ckb-ccc/core": "^1.24.0",
+    "@showup/record": "workspace:*",
     "@types/node": "^22.10.0",
     "js-yaml": "^5.6.0",
     "playwright": "^1.66.0",

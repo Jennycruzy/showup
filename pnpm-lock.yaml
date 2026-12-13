@@ -11,6 +11,12 @@ importers:
       '@biscuit-auth/biscuit-wasm':
         specifier: ^0.7.0
         version: 0.7.0
+      '@ckb-ccc/core':
+        specifier: ^1.24.0
+        version: 1.24.0(typescript@5.9.3)(zod@3.25.76)
+      '@showup/record':
+        specifier: workspace:*
+        version: link:packages/record
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.8
