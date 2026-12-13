@@ -173,8 +173,14 @@ async function herePage(event: string) {
   }
   const w = await needWallet("Check in");
   if (mine !== generation) return;
-  show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p>Opening your wallet…</p></div>`);
-  await w.ready(() => undefined);
+  const progress = (text: string) => mine === generation && show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p>${esc(text)}</p></div>`);
+  progress("Opening your wallet…");
+  try {
+    await w.ready(progress);
+  } catch (error) {
+    progress(failure(error));
+    return;
+  }
 
   const checkIn = async (pass: DoorPass) => {
     const t0 = Date.now();

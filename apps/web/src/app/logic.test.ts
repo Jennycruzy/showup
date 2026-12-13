@@ -22,6 +22,10 @@ describe("door links", () => {
     expect(passFromText(link)).toEqual(pass);
     expect(passFromText(link.split("?p=")[1]!)).toEqual(pass);
   });
+  it("read a bare p= value the way the app passes it on", () => {
+    const link = doorLink("https://site.test", pass);
+    expect(passFromText(`p=${link.split("?p=")[1]}`)).toEqual(pass);
+  });
   it("refuse anything that is not a pass", () => {
     expect(passFromText("hello")).toBeNull();
     expect(passFromText("https://site.test/app/here/x?p=!!!")).toBeNull();

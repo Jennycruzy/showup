@@ -36,7 +36,7 @@ export function doorLink(origin: string, pass: DoorPass): string {
 /** Reads a door pass from a pasted or scanned address (or just its code). Null when it is not one. */
 export function passFromText(text: string): DoorPass | null {
   const raw = text.trim();
-  const code = raw.includes("p=") ? (/[?&]p=([A-Za-z0-9_-]+)/.exec(raw)?.[1] ?? "") : raw;
+  const code = raw.includes("p=") ? (/(?:^|[?&])p=([A-Za-z0-9_-]+)/.exec(raw)?.[1] ?? "") : raw;
   try {
     const pass = JSON.parse(fromBase64Url(code)) as DoorPass;
     return typeof pass.event === "string" && Number.isInteger(pass.t) && /^[0-9a-f]{128}$/.test(pass.sig) ? pass : null;

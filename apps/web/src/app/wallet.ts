@@ -27,6 +27,9 @@ const local = {
   },
 };
 
+/** A channel the wallet can use: ready, or open with a payment still in flight. */
+export const usable = (c: { ready?: boolean; state?: unknown }): boolean => Boolean(c.ready) || String(c.state).includes("ChannelReady");
+
 export function hasWallet(): boolean {
   return readMeta(local) !== null && local.get(SEALED) !== null;
 }
@@ -95,7 +98,17 @@ export class GuestWallet {
     progress("Opening your wallet");
     this.session ??= await this.open();
     const { client, net } = this.session;
-    if ((await client.listChannels()).some((c) => c.ready)) return;
+    const known = await client.listChannels();
+    // A channel with a deposit in flight reports itself not ready; it is still the wallet's channel.
+    if (known.some(usable)) return;
+    if (known.length > 0) {
+      // The wallet already has its channel; it is catching up after being opened again. Never make a second one.
+      for (let waited = 0; waited < 120; waited += 1) {
+        if ((await client.listChannels()).some(usable)) return;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      throw new Error("Your wallet is still catching up. Try again in a minute.");
+    }
     if ((await this.balanceCkb()) < Number(CHANNEL_CKB) + 10) throw new Error("Your wallet needs test coins first.");
     progress("Setting up your wallet, once only");
     await client.openChannel({ wallet: privateKeyFundingWallet(net.funding, this.key, CHANNEL_CKB * CKB) });
