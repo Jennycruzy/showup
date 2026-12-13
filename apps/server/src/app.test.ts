@@ -200,7 +200,7 @@ describe("the app's addresses", () => {
   const app = () => buildApp(deps({ webDir: web }));
 
   it("open the one app page", async () => {
-    for (const url of ["/e/ev-1", "/app/lock/abc", "/app/here/ev-1?p=xyz", "/app/host/ev-1/door", "/try", "/proof", "/h/host-1/record"]) {
+    for (const url of ["/e/ev-1", "/app/lock/abc", "/app/here/ev-1?p=xyz", "/app/host/ev-1/door", "/try", "/proof", "/real", "/h/host-1/record"]) {
       const res = await app().inject({ url });
       expect(res.statusCode, url).toBe(200);
       expect(res.body).toBe("<p>the app</p>");

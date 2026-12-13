@@ -15,6 +15,7 @@ import { LspPorts } from "./engine/lsp-ports.js";
 import { Store } from "./engine/store.js";
 import { openToken, registerEngineRoutes } from "./engine-routes.js";
 import { registerProofRoutes } from "./proofs.js";
+import { registerRealRoutes } from "./real-routes.js";
 import { registerV1Routes } from "./v1-routes.js";
 import { Webhooks } from "./webhooks.js";
 import { ProofRunner, type ProofPayer } from "./proof-run.js";
@@ -219,6 +220,7 @@ const app = buildApp({
 });
 
 registerProofRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY));
+registerRealRoutes(app, store);
 // Other systems: a key to book with, and signed messages at every change.
 new Webhooks(store, { signKey: config.ENGINE_SIGN_KEY }).attach();
 registerV1Routes(app, engine, { publicBaseUrl: config.PUBLIC_BASE_URL });
