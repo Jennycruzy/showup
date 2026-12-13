@@ -151,8 +151,9 @@ async function sendFunds(net: Network, to: Script, amount: bigint): Promise<void
     try {
       return await sendFundsOnce(net, to, amount);
     } catch (error) {
-      if (attempt >= 6 || !/RBF|Resolve|Dead/i.test(String(error))) throw error;
-      await sleep(2000);
+      // Another program funding from the same account at the same moment is waited out: its transaction is committed within a block or two.
+      if (attempt >= 40 || !/RBF|Resolve|Dead/i.test(String(error))) throw error;
+      await sleep(3000);
     }
   }
 }

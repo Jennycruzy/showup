@@ -1,0 +1,63 @@
+{
+  "label": "PUBLIC (host made through the public host screens by our test run)",
+  "deposit": 10,
+  "came": 2,
+  "noshow": 1,
+  "host made the event, wallet open": 108.1,
+  "event": "6596fb99-2245-42c0-a220-8462cac0f32f",
+  "door screen open": 110.4,
+  "three guests locked": 134.4,
+  "the event starts": 790.7,
+  "two guests checked in and handed over their ready invoices": 811.9,
+  "the host's wallet is closed": 812.5,
+  "while_closed": {
+    "payouts": {
+      "event": "6596fb99-2245-42c0-a220-8462cac0f32f",
+      "planned": false,
+      "mode": "half",
+      "pool": 0,
+      "attendees": 0,
+      "each": 0,
+      "hostPart": 0,
+      "owed": 0,
+      "sent": 0,
+      "paid": 0,
+      "promised": 0,
+      "expected": {
+        "pool": 10,
+        "attendees": 2,
+        "each": 2,
+        "hostPart": 6,
+        "mode": "half"
+      },
+      "network": "CKB testnet"
+    },
+    "guest_a_sees": "Your share of the no-show money: about 2 CKB. It is paid when the host's wallet opens."
+  },
+  "grace time ended with the host's wallet closed": 1125.1,
+  "after_open": {
+    "event": "6596fb99-2245-42c0-a220-8462cac0f32f",
+    "planned": true,
+    "mode": "half",
+    "pool": 10,
+    "attendees": 2,
+    "each": 2,
+    "hostPart": 6,
+    "owed": 0,
+    "sent": 4,
+    "paid": 0,
+    "promised": 4,
+    "expected": null,
+    "network": "CKB testnet"
+  },
+  "seconds_from_opening_the_app_to_every_payment_sent": 31.2,
+  "every payment is sent": 1156.4,
+  "seconds_from_opening_the_app_to_guests_seeing_their_share": 50.1,
+  "both guests see their share": 1175.2,
+  "host_record": {
+    "events": 1,
+    "promised": 4,
+    "paid": 4,
+    "percent": 100
+  }
+}
