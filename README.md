@@ -53,6 +53,8 @@ No-show money at an event with 10 guests on the test network (6 came, 4 did not,
 
 The run above was slowed by our own keeper, which looked at every old payment on every pass. After that was fixed, a smaller event (5 guests, 3 came, 1 with a closed phone): all 9 payments were sent 40.1 s after the grace time ended, open phones saw their share 45.6 s after it ended, and the closed phone took its share 79.1 s after the app was opened again.
 
+A host who has closed the app when the grace time ends (3 guests, 2 came, 1 did not): the guests were told "Your share of the no-show money: about 2 CKB. It is paid when the host's wallet opens." Once the host opened the app again, all payments were sent 31.2 s later and both guests saw their share 50.1 s after the host opened it.
+
 A judge takes one of the ready test wallets in a phone-sized browser: 5.7 s from the tap to "Locked, not spent". Then 5.7 s from entering the PIN on the door link to the money back.
 
 A released deposit that was settled anyway (switch on the test server only): the guest's wallet said so 3.8 s after it was opened, the proof was published, and the host's page counted it (0 before, 1 after).
