@@ -122,6 +122,13 @@ void (async () => {
 // The engine: deposits, rules, keeper.
 mkdirSync(config.DATA_DIR, { recursive: true });
 const store = new Store(openDb(config.DB_PATH));
+// Two wallets opening their channels at the same moment can collide at the network service, so wallets are made one at a time.
+let makingWallet: Promise<unknown> = Promise.resolve();
+const makeWallet = (env: Parameters<typeof Person.create>[0], name: string, funding: bigint): Promise<Person> => {
+  const next = makingWallet.then(() => Person.create(env, name, funding));
+  makingWallet = next.catch(() => undefined);
+  return next;
+};
 const personEnv = {
   net: { label: "CKB testnet", fiberLsp: net.fiberLsp, funding: net.funding },
   lspRpcUrl: config.LSP_RPC_URL,
@@ -142,7 +149,7 @@ const walletName = (hostId: string, idx: number) => (idx === 0 ? `ours-${hostId}
 const oursHosts = new OursHosts(
   async (hostId, idx) => {
     const name = walletName(hostId, idx);
-    const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await Person.create(personEnv, name, 300n);
+    const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await makeWallet(personEnv, name, 300n);
     return walletFromPerson(person, config.LSP_RPC_URL);
   },
   (hostId) => store.host(hostId)?.ours === 1,
@@ -257,7 +264,7 @@ void (async () => {
   for (let k = 0; k < config.PROOF_WALLETS; k++) {
     try {
       const name = `proof-guest-${k}`;
-      const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await Person.create(personEnv, name, 300n);
+      const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await makeWallet(personEnv, name, 300n);
       proofPayers.push({
         pay: async (invoice) => void (await person.client.payInvoice({ channelId: person.channelId, invoice, maxFee: CKB, concurrent: true })),
         takeBack: async (hashes) => void (await finishRefunds(person.client, hashes as `0x${string}`[], { intervalMs: 200, timeoutMs: 180_000 })),
@@ -293,7 +300,7 @@ registerProofRunRoutes(app, proofRunner, { walletsReady: () => proofPayers.lengt
 // Judge wallets: kept ready so a judge can lock a deposit in seconds.
 const judgePool = new JudgePool({
   size: config.JUDGE_POOL_SIZE,
-  make: (name) => Person.create(personEnv, name, 300n),
+  make: (name) => makeWallet(personEnv, name, 300n),
   restore: async () => {
     const dir = personEnv.dir;
     const names = existsSync(dir) ? readdirSync(dir).filter((f) => /^judge-.*\.json$/.test(f)).map((f) => f.replace(/\.json$/, "")) : [];
