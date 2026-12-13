@@ -46,6 +46,8 @@ for (let wave = 1; wave <= WAVES; wave++) {
           await g.client.payInvoice({ channelId: g.channelId, invoice: made.invoice, maxFee: CKB });
           break;
         } catch (error) {
+          // The first try can leave a payment record behind before it fails; asking again then finds the record.
+          if ((error as { code?: string }).code === "CONFLICT") break;
           if (attempt >= 6) throw error;
           await new Promise((r) => setTimeout(r, 4000));
         }
