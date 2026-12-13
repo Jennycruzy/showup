@@ -320,6 +320,47 @@ async function herePage(event: string) {
   } else ask();
 }
 
+// ---- /try: the judge path --------------------------------------------------------------------------------------
+
+async function tryPage() {
+  const saved = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("showup-try") ?? "null") as { id: string; start: number } | null;
+    } catch {
+      return null;
+    }
+  })();
+  const show_ = (ev: { id: string; start: number } | null) =>
+    show(`${header("JUDGE")}<h1>Try SHOWUP in five minutes</h1>
+      <p class="soft">Everything here runs on the CKB test network with test money. Nothing is mocked.</p>
+      <div class="card"><p class="big">1. Make a test event</p><p>It starts in 12 minutes, at a host we run. It is yours alone.</p>
+        <button class="primary" id="make">${ev ? "Make another test event" : "Make my test event"}</button><p class="err" id="err"></p></div>
+      ${ev ? `<div class="card"><p class="big">2. Hold a spot</p><p>Choose "Use a ready test wallet": it locks a 10 CKB deposit in about six seconds.</p>
+        <a class="button primary" data-go href="/e/${encodeURIComponent(ev.id)}">Hold my spot</a></div>
+        <div class="card"><p class="big">3. Show the door code</p><p>Open this on a second screen, or on a computer. Scan it with your phone's camera, or paste the link on the check-in page.</p>
+        <a class="button" data-go href="/app/host/${encodeURIComponent(ev.id)}/door">Door screen</a></div>
+        <div class="card"><p class="big">4. Check in</p><p>Your deposit is released the moment you scan, and back in your wallet in a few seconds.</p>
+        <a class="button" data-go href="/app/here/${encodeURIComponent(ev.id)}">Check in</a></div>` : ""}
+      <p class="soft">The event starts ${ev ? esc(clock(ev.start)) : "12 minutes after you make it"}. If you do not check in, the deposit goes to the host and half of it is shared with the guests who came.</p>`);
+  show_(saved);
+  (document.getElementById("make") as HTMLButtonElement).onclick = async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    try {
+      const ev = await api<{ id: string; start: number }>("/api/judge/event", {});
+      try {
+        localStorage.setItem("showup-try", JSON.stringify(ev));
+      } catch {
+        /* the page still works */
+      }
+      show_(ev);
+    } catch (error) {
+      document.getElementById("err")!.textContent = failure(error);
+      b.disabled = false;
+    }
+  };
+}
+
 // ---- /app/rsvp/{id} ----------------------------------------------------------------------------------------------
 
 async function rsvpPage(id: string) {
@@ -336,6 +377,7 @@ async function render() {
     else if (route.page === "here") await herePage(route.event);
     else if (route.page === "door" || route.page === "hostnew" || route.page === "hostevent") await renderHost(route);
     else if (route.page === "rsvp") await rsvpPage(route.rsvp);
+    else if (route.page === "try") await tryPage();
     else show(`${header()}<h1>SHOWUP</h1><p>RSVP deposits on Fiber. Open an event link to hold a spot.</p>`);
   } catch (error) {
     show(`${header()}<h1>SHOWUP</h1><div class="card"><p class="err">${esc(failure(error))}</p></div>`);

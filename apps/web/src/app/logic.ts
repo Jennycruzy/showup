@@ -6,6 +6,7 @@ export type Route =
   | { page: "lock"; rsvp: string }
   | { page: "here"; event: string }
   | { page: "door"; event: string }
+  | { page: "try" }
   | { page: "hostnew" }
   | { page: "hostevent"; event: string }
   | { page: "rsvp"; rsvp: string }
@@ -13,6 +14,7 @@ export type Route =
 
 export function parseRoute(path: string): Route {
   const parts = path.split("?")[0]!.split("/").filter(Boolean).map(decodeURIComponent);
+  if (parts[0] === "try" || (parts[0] === "app" && parts[1] === "try")) return { page: "try" };
   if (parts[0] === "e" && parts[1]) return { page: "event", event: parts[1] };
   if (parts[0] === "app" && parts[1] === "lock" && parts[2]) return { page: "lock", rsvp: parts[2] };
   if (parts[0] === "app" && parts[1] === "here" && parts[2]) return { page: "here", event: parts[2] };
