@@ -19,6 +19,9 @@ rsync -a --delete --exclude node_modules --exclude .git --exclude '*.env' "$ROOT
 install -d -m 700 -o showup -g showup /opt/showup/data
 install -d -m 700 -o showup -g showup /opt/showup/keys
 install -m 600 -o showup -g showup "$KEYS/faucet.key" /opt/showup/keys/faucet.key
+# The key that writes the host record cells to the chain: made once, and a copy stays in the private keys folder.
+[ -s "$KEYS/record.key" ] || (umask 077; echo "0x$(openssl rand -hex 32)" > "$KEYS/record.key")
+install -m 600 -o showup -g showup "$KEYS/record.key" /opt/showup/keys/record.key
 
 if [ ! -s /etc/showup/server.env ]; then
   umask 077
@@ -34,6 +37,7 @@ if [ ! -s /etc/showup/server.env ]; then
     echo "DATA_PASSWORD=$(openssl rand -hex 24)"
   } > /etc/showup/server.env
 fi
+grep -q "^RECORD_KEY_FILE=" /etc/showup/server.env || echo "RECORD_KEY_FILE=/opt/showup/keys/record.key" >> /etc/showup/server.env
 # The engine's keys are made once. A copy goes to the private keys folder: without ENGINE_SECRET_KEY the held secrets cannot be opened.
 umask 077
 for name in ENGINE_SECRET_KEY ENGINE_SIGN_KEY; do
