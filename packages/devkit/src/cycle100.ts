@@ -40,7 +40,16 @@ for (let wave = 1; wave <= WAVES; wave++) {
     for (const g of guests) {
       const hash = ccc.hashCkb(ccc.bytesFrom(randomKey())) as Hex;
       const made = await host.client.createInvoice({ channelId: host.channelId, amount: 5n * CKB, paymentHash: hash, expirySeconds: 1800, finalTlcExpiryDeltaMs: 3 * 86_400_000 });
-      await g.client.payInvoice({ channelId: g.channelId, invoice: made.invoice, maxFee: CKB });
+      // A wallet that was just put to sleep or is still settling its channel can turn a payment away once; a real wallet asks again.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await g.client.payInvoice({ channelId: g.channelId, invoice: made.invoice, maxFee: CKB });
+          break;
+        } catch (error) {
+          if (attempt >= 6) throw error;
+          await new Promise((r) => setTimeout(r, 4000));
+        }
+      }
       await until("held", async () => (await host.client.getPayment({ paymentHash: hash, direction: "incoming" }))?.status === "Received", 90_000, 200);
       await releaseHeld(net, g, host, hash);
     }
