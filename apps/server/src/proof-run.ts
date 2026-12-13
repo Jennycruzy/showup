@@ -1,0 +1,199 @@
+// The stress proof: lock N deposits at once, then release half at the door and let the other half be no-shows, and time every step.
+// It runs on the real test network with wallets we run (labelled JUDGE, because a judge started it). The table fills in as it goes.
+import { makeDoorPass } from "@showup/engine";
+import type { Engine } from "./engine/engine.js";
+
+export interface ProofPayer {
+  /** Pays one deposit invoice from a guest wallet of ours; several may be in flight at once. */
+  pay(invoice: string): Promise<void>;
+  /** Takes released deposits back into the guest wallet. */
+  takeBack(hashes: string[]): Promise<void>;
+}
+
+export interface ProofDeps {
+  engine: Engine;
+  hostId: string;
+  /** The host's door key, for the check-in codes. */
+  doorSecret(): string;
+  makeInvoice(hostId: string, hash: string, amountCkb: number, finalDeltaMs: number): Promise<string>;
+  payers: ProofPayer[];
+  now?: () => number;
+  /** Where finished runs are kept. */
+  save?(runs: ProofRun[]): void;
+  /** Milliseconds from the start of a run to the start of its event. */
+  leadMs?: number;
+  graceMin?: number;
+  /** Minutes before the start at which locking stops. */
+  lockCloseMin?: number;
+}
+
+export interface ProofRow {
+  n: number;
+  rsvp: string;
+  /** What this deposit is going to do: come (released at the door) or not (claimed after the grace time). */
+  plan: "come" | "no-show";
+  lockMs: number | null;
+  state: string;
+  /** Milliseconds from the decision (check-in or end of grace) to the final state. */
+  decideMs: number | null;
+  /** For released deposits: milliseconds from the check-in to the money back in the guest's wallet. */
+  moneyBackMs: number | null;
+}
+
+export interface ProofRun {
+  id: string;
+  label: "JUDGE";
+  network: "CKB testnet";
+  n: number;
+  event: string;
+  stage: "preparing" | "locking" | "checking in" | "waiting for no-shows" | "done" | "failed";
+  startedAt: number;
+  finishedAt: number | null;
+  rows: ProofRow[];
+  /** Time for all N deposits to be locked, from the first payment. */
+  allLockedMs: number | null;
+  message?: string;
+}
+
+export const MAX_PROOF = 50;
+
+export class ProofRunner {
+  private readonly runs: ProofRun[] = [];
+  private current: ProofRun | null = null;
+  private readonly now: () => number;
+
+  constructor(private readonly d: ProofDeps) {
+    this.now = d.now ?? Date.now;
+  }
+
+  list(): ProofRun[] {
+    return [...this.runs].reverse();
+  }
+
+  get(id: string): ProofRun | undefined {
+    return this.runs.find((r) => r.id === id);
+  }
+
+  busy(): boolean {
+    return this.current !== null;
+  }
+
+  /** Starts a run in the background and returns it at once. Only one run at a time. */
+  start(n: number): ProofRun {
+    if (!Number.isInteger(n) || n < 1 || n > MAX_PROOF) throw new Error(`A proof run locks between 1 and ${MAX_PROOF} deposits.`);
+    if (this.current) throw new Error("A run is going. Wait for it to finish; it takes a few minutes.");
+    if (this.d.payers.length === 0) throw new Error("The proof wallets are still being made. Try again in a few minutes.");
+    const run: ProofRun = { id: `p-${this.now().toString(36)}`, label: "JUDGE", network: "CKB testnet", n, event: `proof-${this.now().toString(36)}`, stage: "preparing", startedAt: this.now(), finishedAt: null, rows: [], allLockedMs: null };
+    this.runs.push(run);
+    this.current = run;
+    void this.go(run)
+      .catch((error) => {
+        run.stage = "failed";
+        run.message = String(error instanceof Error ? error.message : error).slice(0, 200);
+      })
+      .finally(() => {
+        run.finishedAt = this.now();
+        this.current = null;
+        this.d.save?.(this.runs);
+      });
+    return run;
+  }
+
+  private async go(run: ProofRun): Promise<void> {
+    const { engine, hostId } = this.d;
+    const lead = this.d.leadMs ?? 6 * 60_000;
+    const graceMin = this.d.graceMin ?? 1;
+    const start = this.now() + lead;
+    engine.createEvent({ id: run.event, host: hostId, title: `Proof run of ${run.n}`, place: "", start, deposit: 10, spots: MAX_PROOF + 5, grace_min: graceMin, free_cancel_h: 0, lock_window_h: 1, lock_close_min: this.d.lockCloseMin ?? 1, door_open_min: 10, label: "JUDGE" });
+    for (let i = 0; i < run.n; i++) {
+      const r = engine.book(run.event, `proof-${i}`, "JUDGE");
+      run.rows.push({ n: i + 1, rsvp: r.id, plan: i % 2 === 0 ? "come" : "no-show", lockMs: null, state: "booked", decideMs: null, moneyBackMs: null });
+    }
+
+    // Every invoice is made first, so the payments start together.
+    run.stage = "locking";
+    const invoices = await Promise.all(
+      run.rows.map(async (row) => {
+        const prep = engine.prepareLock(row.rsvp);
+        const invoice = await this.d.makeInvoice(hostId, prep.hash, prep.amount, prep.finalExpiryDeltaMs);
+        engine.attachInvoice(row.rsvp, invoice, prep.finalExpiryDeltaMs);
+        return invoice;
+      }),
+    );
+
+    // All deposits are paid at once, spread over our guest wallets.
+    const paying = this.now();
+    await Promise.all(
+      run.rows.map(async (row, i) => {
+        await this.d.payers[i % this.d.payers.length]!.pay(invoices[i]!).catch(() => undefined);
+        // The engine sees the lock when the host's wallet has taken the transfer.
+        for (let tries = 0; tries < 240; tries++) {
+          if (await engine.observeLock(row.rsvp).catch(() => false)) {
+            row.lockMs = this.now() - paying;
+            row.state = "locked";
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+        row.state = "not locked";
+      }),
+    );
+    run.allLockedMs = this.now() - paying;
+    const locked = run.rows.filter((r) => r.state === "locked");
+
+    // The door is open before the start: half check in.
+    run.stage = "checking in";
+    const secret = this.d.doorSecret();
+    await Promise.all(
+      locked
+        .filter((r) => r.plan === "come")
+        .map(async (row) => {
+          const at = this.now();
+          await engine.checkIn(row.rsvp, makeDoorPass(run.event, this.now(), secret)).catch(() => undefined);
+          for (let tries = 0; tries < 240 && !engine.store.rsvp(row.rsvp)!.state.startsWith("released"); tries++) await new Promise((resolve) => setTimeout(resolve, 250));
+          const state = engine.store.rsvp(row.rsvp)!.state;
+          row.state = state;
+          row.decideMs = this.now() - at;
+        }),
+    );
+    // The guests' wallets take the money back.
+    const back = this.now();
+    const released = locked.filter((r) => r.plan === "come" && r.state.startsWith("released"));
+    await Promise.all(
+      this.d.payers.map((payer, p) => {
+        const mine = released.filter((_, i) => i % this.d.payers.length === p);
+        return mine.length ? payer.takeBack(mine.map((r) => engine.store.rsvp(r.rsvp)!.hash)).catch(() => undefined) : undefined;
+      }),
+    );
+    for (const row of released) row.moneyBackMs = this.now() - back;
+
+    // The rest are no-shows: the keeper claims them when the grace time ends.
+    run.stage = "waiting for no-shows";
+    const graceEnd = start + graceMin * 60_000;
+    const noShows = locked.filter((r) => r.plan === "no-show");
+    const limit = graceEnd + 4 * 60_000;
+    while (this.now() < limit && noShows.some((r) => !engine.store.rsvp(r.rsvp)!.state.startsWith("claimed"))) await new Promise((resolve) => setTimeout(resolve, 1000));
+    for (const row of noShows) {
+      row.state = engine.store.rsvp(row.rsvp)!.state;
+      // From the end of the grace time to the moment the deposit was paid to the host, as the engine logged it.
+      const claimed = engine.store.log(row.rsvp).find((l) => l.to_state.startsWith("claimed"));
+      row.decideMs = claimed ? Math.max(0, claimed.at - graceEnd) : null;
+    }
+    run.stage = "done";
+  }
+}
+
+/** The medians and the slowest of a finished run, for the summary line. */
+export function summarize(run: ProofRun): { lockedCount: number; lockMedianMs: number | null; lockSlowestMs: number | null; releasedCount: number; claimedCount: number; moneyBackMedianMs: number | null } {
+  const med = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]! : null);
+  const locks = run.rows.map((r) => r.lockMs).filter((x): x is number => x !== null);
+  const backs = run.rows.map((r) => r.moneyBackMs).filter((x): x is number => x !== null);
+  return {
+    lockedCount: locks.length,
+    lockMedianMs: med(locks),
+    lockSlowestMs: locks.length ? Math.max(...locks) : null,
+    releasedCount: run.rows.filter((r) => r.state.startsWith("released")).length,
+    claimedCount: run.rows.filter((r) => r.state.startsWith("claimed")).length,
+    moneyBackMedianMs: med(backs),
+  };
+}

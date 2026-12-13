@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { newSigningKey } from "@showup/engine";
+import { openDb } from "./engine/db.js";
+import { Engine } from "./engine/engine.js";
+import { FakeNetwork } from "./engine/fake.js";
+import { Store } from "./engine/store.js";
+import { MAX_PROOF, ProofRunner, summarize } from "./proof-run.js";
+
+const door = newSigningKey();
+
+function setup(payers = 3) {
+  const net = new FakeNetwork();
+  net.oursHosts.add("proof-host");
+  const store = new Store(openDb(":memory:"));
+  const engine = new Engine(store, net, { sealKey: `0x${"07".repeat(32)}`, signKey: newSigningKey().secretKey, followUp: { stepMs: 1, maxMs: 0 }, answerWithinMs: 200 });
+  engine.createHost({ id: "proof-host", name: "Proof host", doorPub: door.publicKey, ours: true });
+  const paid: string[] = [];
+  const back: string[][] = [];
+  const runner = new ProofRunner({
+    engine,
+    hostId: "proof-host",
+    doorSecret: () => door.secretKey,
+    makeInvoice: async (_h, hash) => {
+      net.make(hash);
+      return hash;
+    },
+    payers: Array.from({ length: payers }, (_, p) => ({
+      pay: async (invoice) => {
+        paid.push(`${p}:${invoice}`);
+        net.guestPays(invoice);
+      },
+      takeBack: async (hashes) => void back.push(hashes),
+    })),
+    leadMs: 700,
+    graceMin: 0,
+    lockCloseMin: 0,
+  });
+  const ticker = setInterval(() => void engine.tick(), 100);
+  return { net, engine, runner, paid, back, stop: () => clearInterval(ticker) };
+}
+
+const finish = async (runner: ProofRunner, id: string) => {
+  for (let i = 0; i < 400; i++) {
+    const run = runner.get(id)!;
+    if (run.stage === "done" || run.stage === "failed") return run;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error("the run did not finish");
+};
+
+describe("the stress proof", () => {
+  it("locks all deposits at once, releases half at the door and claims the rest, and times each", async () => {
+    const s = setup();
+    const run = s.runner.start(10);
+    expect(run).toMatchObject({ n: 10, label: "JUDGE", network: "CKB testnet" });
+    const done = await finish(s.runner, run.id);
+    s.stop();
+    expect(done.message).toBeUndefined();
+    expect(done.stage).toBe("done");
+    expect(done.rows).toHaveLength(10);
+    expect(done.rows.every((r) => r.lockMs !== null)).toBe(true);
+    const sum = summarize(done);
+    expect(sum).toMatchObject({ lockedCount: 10, releasedCount: 5, claimedCount: 5 });
+    expect(done.rows.filter((r) => r.plan === "come").every((r) => r.state === "released_checkin" && r.decideMs !== null && r.moneyBackMs !== null)).toBe(true);
+    expect(done.rows.filter((r) => r.plan === "no-show").every((r) => r.state === "claimed_noshow" && r.decideMs !== null)).toBe(true);
+    expect(done.allLockedMs).not.toBeNull();
+  });
+
+  it("spreads the payments over the guest wallets and hands the released deposits back through the same wallets", async () => {
+    const s = setup(3);
+    const run = s.runner.start(9);
+    await finish(s.runner, run.id);
+    s.stop();
+    for (const p of [0, 1, 2]) expect(s.paid.filter((x) => x.startsWith(`${p}:`)).length).toBe(3);
+    expect(s.back.flat()).toHaveLength(5); // the five who came
+  });
+
+  it("refuses a number outside 1 to 50, and a second run while one is going", async () => {
+    const s = setup();
+    expect(() => s.runner.start(0)).toThrow(/between 1 and 50/);
+    expect(() => s.runner.start(MAX_PROOF + 1)).toThrow(/between 1 and 50/);
+    const run = s.runner.start(2);
+    expect(() => s.runner.start(2)).toThrow(/A run is going/);
+    await finish(s.runner, run.id);
+    s.stop();
+    expect(s.runner.busy()).toBe(false);
+    expect(() => s.runner.start(2)).not.toThrow();
+  });
+
+  it("says plainly when the proof wallets are not ready", () => {
+    const s = setup(0);
+    s.stop();
+    expect(() => s.runner.start(5)).toThrow(/still being made/);
+  });
+
+  it("keeps finished runs, newest first", async () => {
+    const s = setup();
+    const a = s.runner.start(2);
+    await finish(s.runner, a.id);
+    await new Promise((r) => setTimeout(r, 5));
+    const b = s.runner.start(2);
+    await finish(s.runner, b.id);
+    s.stop();
+    expect(s.runner.list().map((r) => r.id)).toEqual([b.id, a.id]);
+  });
+});

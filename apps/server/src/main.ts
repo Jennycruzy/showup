@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { debugRegisterTenant } from "fiber-lsp-sdk";
 import { FiberRpc, sleepIdleWallets } from "@showup/fiber";
 import { ccc } from "@ckb-ccc/core";
-import { CKB, rpcCall } from "@showup/wallet";
+import { CKB, finishRefunds, rpcCall } from "@showup/wallet";
 import { Person, loadTestnetNetwork, type LspNetwork } from "@showup/wallet/node";
-import { appendFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { publicKeyOf } from "@showup/engine";
 import { buildApp, type Deps } from "./app.js";
 import { openDb } from "./engine/db.js";
@@ -15,6 +15,8 @@ import { LspPorts } from "./engine/lsp-ports.js";
 import { Store } from "./engine/store.js";
 import { openToken, registerEngineRoutes } from "./engine-routes.js";
 import { registerProofRoutes } from "./proofs.js";
+import { ProofRunner, type ProofPayer } from "./proof-run.js";
+import { registerProofRunRoutes } from "./proof-routes.js";
 import { Recorder } from "./record.js";
 import { registerRecordRoutes } from "./record-routes.js";
 import { publishRoot } from "@showup/record";
@@ -235,6 +237,46 @@ const recorder = new Recorder(store, async (root, previous) => {
 registerRecordRoutes(app, store, recorder, { adminKey: config.ADMIN_KEY });
 const recordTimer = setInterval(() => void recorder.catchUp().then((done) => done.length && console.log(`record: wrote ${done.length} day(s)`)).catch((e) => console.error("record:", String(e).slice(0, 160))), 5 * 60_000);
 
+const oursKeys = new OursDoorKeys(`${config.DATA_DIR}/ours-door-keys.json`);
+// The stress proof: a host of ours with several receiving wallets, and a few guest wallets of ours that pay the deposits.
+const PROOF_HOST = "proof-host";
+if (!store.host(PROOF_HOST)) engine.createHost({ id: PROOF_HOST, name: "Proof host", doorPub: oursKeys.make(PROOF_HOST), ours: true });
+const proofPayers: ProofPayer[] = [];
+const proofRunsFile = `${config.DATA_DIR}/evidence/proof-runs.json`;
+void (async () => {
+  // Made in the background, one at a time: the host's receiving wallets (a run of 50 needs seven), then the guest wallets.
+  for (let idx = 0; idx < Math.ceil(50 / config.RECEIVING_WALLET_SIZE); idx++) await oursHosts.wallet(PROOF_HOST, idx).catch((e) => console.error("proof host wallet:", String(e).slice(0, 120)));
+  for (let k = 0; k < config.PROOF_WALLETS; k++) {
+    try {
+      const name = `proof-guest-${k}`;
+      const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await Person.create(personEnv, name, 300n);
+      proofPayers.push({
+        pay: async (invoice) => void (await person.client.payInvoice({ channelId: person.channelId, invoice, maxFee: CKB, concurrent: true })),
+        takeBack: async (hashes) => void (await finishRefunds(person.client, hashes as `0x${string}`[], { intervalMs: 200, timeoutMs: 180_000 })),
+      });
+      keepAwake.add(person.tenantId);
+    } catch (e) {
+      console.error("a proof guest wallet could not be made:", String(e).slice(0, 120));
+    }
+  }
+  console.log(`proof wallets ready: ${proofPayers.length}`);
+})();
+const proofRunner = new ProofRunner({
+  engine,
+  hostId: PROOF_HOST,
+  doorSecret: () => oursKeys.secret(PROOF_HOST)!,
+  makeInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs, store.assignReceivingWallet(hostId, hash, config.RECEIVING_WALLET_SIZE)),
+  payers: proofPayers,
+  save: (runs) => {
+    try {
+      writeFileSync(proofRunsFile, JSON.stringify(runs));
+    } catch {
+      /* the runs stay in memory */
+    }
+  },
+});
+registerProofRunRoutes(app, proofRunner, { walletsReady: () => proofPayers.length, walletsWanted: config.PROOF_WALLETS });
+
 // Judge wallets: kept ready so a judge can lock a deposit in seconds.
 const judgePool = new JudgePool({
   size: config.JUDGE_POOL_SIZE,
@@ -254,7 +296,6 @@ registerEngineRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY), Date.now,
   makeOursInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs, store.assignReceivingWallet(hostId, hash, config.RECEIVING_WALLET_SIZE)),
   sealKey: config.ENGINE_SECRET_KEY,
 });
-const oursKeys = new OursDoorKeys(`${config.DATA_DIR}/ours-door-keys.json`);
 registerOursAdmin(app, engine, { adminKey: config.ADMIN_KEY, keys: oursKeys, warm: (hostId) => void oursHosts.wallet(hostId).catch((e) => console.error(`host wallet for ${hostId} failed:`, String(e))) });
 registerJudgeEvents(app, engine, { keys: oursKeys, warm: (hostId) => void oursHosts.wallet(hostId).catch((e) => console.error(`host wallet for ${hostId} failed:`, String(e))) });
 
