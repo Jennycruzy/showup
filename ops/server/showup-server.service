@@ -11,7 +11,8 @@ EnvironmentFile=/etc/showup/server.env
 ExecStart=/opt/showup/app/node_modules/.bin/tsx apps/server/src/main.ts
 Restart=always
 RestartSec=3
-MemoryMax=400M
+MemoryMax=1200M
+Environment=NODE_OPTIONS=--max-old-space-size=900
 NoNewPrivileges=true
 ProtectSystem=full
 ProtectHome=true
