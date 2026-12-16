@@ -19,7 +19,7 @@ Our server holds the secret that pays a no-show deposit to the host, and gives i
 
 The engine never cancels a deposit at the LSP while the host's wallet has not yet taken the guest's transfer. A host's wallet refuses a transfer for an invoice that was already cancelled and stops with an error. So the host's wallet takes the transfer first and cancels after it. Tests: `apps/server/src/engine/engine.test.ts` ("the host's wallet is closed").
 
-A guest's refund therefore waits for the host's wallet to open when the host's wallet is closed. The guest's page says so, and shows the time by which the refund comes back on its own. The host's public page shows how many refunds wait on that host and for how long.
+A guest's refund therefore waits for the host's wallet to open when the host's wallet is closed. The guest's page says so, and shows the time by which the refund is due back. A wallet that is closed at that time takes the money back when it is opened; in our test of a deposit that nobody resolved and a wallet that stayed closed, the money was still on the chain, not yet in the guest's address, five hours after the channel was closed. The host's public page shows how many refunds wait on that host and for how long.
 
 ## Threats and answers
 

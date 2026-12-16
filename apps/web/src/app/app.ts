@@ -123,7 +123,7 @@ async function lockPage(rsvpId: string) {
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-${stateClass}"><p class="big">${esc(w.title)}</p><p>${esc(w.body)}</p>
       <p class="soft">${ckb(ev.deposit)} · ${esc(clock(ev.start))}</p></div>
       ${view.state === "locked" && !view.decision ? `<a class="button primary" data-go href="/app/here/${encodeURIComponent(r.event)}">I'm at the door</a>
-      ${view.refundBy ? `<p class="soft">If nobody decides, it comes back on its own by ${esc(clock(view.refundBy))}.</p>` : ""}
+      ${view.refundBy ? `<p class="soft">If nobody decides, it is due back by ${esc(clock(view.refundBy))}. Open your wallet around then so it can take the money back.</p>` : ""}
       <button id="cal">Add a refund reminder to my calendar</button>` : ""}
       <p class="soft"><a data-go href="/app/wallet">Your wallet</a></p>`);
     document.getElementById("cal")?.addEventListener("click", () => {
