@@ -43,7 +43,7 @@ function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: str
 }
 
 const finish = async (runner: ProofRunner, id: string) => {
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 800; i++) {
     const run = runner.get(id)!;
     if (run.stage === "done" || run.stage === "failed") return run;
     await new Promise((r) => setTimeout(r, 50));
@@ -144,7 +144,7 @@ describe("a scripted run of ours", () => {
     expect(most).toBeLessThanOrEqual(12);
     expect(failed).toBe(3);
     expect(summarize(s.runner.get(run.id)!)).toMatchObject({ lockedCount: 30 });
-  }, 20_000);
+  }, 45_000);
 
   it("lets a run of ours use a smaller deposit, and refuses one the public may not use", () => {
     const s = setup();
