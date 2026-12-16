@@ -123,8 +123,10 @@ export class Store {
   }
 
   rsvpsOf(event: string, states?: RsvpState[]): RsvpRow[] {
-    const all = this.db.prepare("select * from rsvps where event = ? order by created, id").all(event) as unknown as RsvpRow[];
-    return states ? all.filter((r) => states.includes(r.state)) : all;
+    if (!states) return this.db.prepare("select * from rsvps where event = ? order by created, id").all(event) as unknown as RsvpRow[];
+    if (states.length === 0) return [];
+    const marks = states.map(() => "?").join(",");
+    return this.db.prepare(`select * from rsvps where event = ? and state in (${marks}) order by created, id`).all(event, ...states) as unknown as RsvpRow[];
   }
 
   /** Every deposit that is locked and not yet decided, for the keeper. */
