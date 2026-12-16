@@ -66,6 +66,13 @@ describe("other node calls", () => {
     const channels = { channels: [{ pending_tlcs: [{ payment_hash: hash, expiry: "0x64" }] }, { pending_tlcs: [{ payment_hash: "0xff", expiry: "0x1" }, { payment_hash: hash, expiry: "0xc8" }] }] };
     expect(await ports({ channels }).ports.legExpiries(hash)).toEqual([100, 200]);
   });
+  it("asks the node for its channel list once when many deposits are looked at together", async () => {
+    const channels = { channels: [{ pending_tlcs: [{ payment_hash: hash, expiry: "0x64" }] }] };
+    const p = ports({ channels });
+    const all = await Promise.all(Array.from({ length: 25 }, () => p.ports.legExpiries(hash)));
+    expect(all.every((legs) => legs[0] === 100)).toBe(true);
+    expect(p.calls.filter((c) => c === "list_channels")).toHaveLength(1);
+  });
   it("says so when the nodes show no transfer", async () => {
     await expect(ports().ports.legExpiries(hash)).rejects.toThrow(/no transfer/);
   });

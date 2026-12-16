@@ -43,8 +43,22 @@ export class LspPorts implements NodePorts {
     await this.hostRpcFor(hash).cancelInvoice(hash);
   }
 
+  private channels: { at: number; reply: Promise<ChannelsReply> } | undefined;
+
+  /** The node's whole channel list is big. Everyone asking within a second shares one answer. */
+  private channelList(): Promise<ChannelsReply> {
+    const now = Date.now();
+    if (this.channels && now - this.channels.at < 1000) return this.channels.reply;
+    const reply = this.o.operator.call<ChannelsReply>("list_channels", { include_closed: false }, { retry: true });
+    this.channels = { at: now, reply };
+    reply.catch(() => {
+      if (this.channels?.reply === reply) this.channels = undefined;
+    });
+    return reply;
+  }
+
   async legExpiries(hash: string): Promise<number[]> {
-    const reply = await this.o.operator.call<ChannelsReply>("list_channels", { include_closed: false }, { retry: true });
+    const reply = await this.channelList();
     const expiries = reply.channels.flatMap((c) => c.pending_tlcs.filter((t) => t.payment_hash === hash).map((t) => Number(BigInt(t.expiry))));
     if (expiries.length === 0) throw new Error("the nodes show no transfer for this deposit");
     return expiries;
