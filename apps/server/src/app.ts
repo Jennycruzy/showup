@@ -70,7 +70,7 @@ const lockBody = z.object({
 });
 
 export function buildApp(deps: Deps): FastifyInstance {
-  const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: true });
+  const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: true, pluginTimeout: 120_000 });
   const now = deps.now ?? Date.now;
   const registerLimit = new RateLimit(deps.registerPerIpHour ?? 30, 3600_000, now);
   const chainLimit = new RateLimit(600, 60_000, now);
