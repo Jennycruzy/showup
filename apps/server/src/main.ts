@@ -273,7 +273,7 @@ const proofPayErrors = new Set<string>();
 void (async () => {
   for (let k = 0; k < config.PROOF_WALLETS; k++) {
     try {
-      const name = `proof${config.PROOF_SET}-guest-${k}`;
+      const name = `proof${config.PROOF_GUEST_SET ?? config.PROOF_SET}-guest-${k}`;
       const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await makeWallet(personEnv, name, 300n);
       person.setPolling(false);
       proofPersons.push(person);

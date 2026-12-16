@@ -41,6 +41,8 @@ const schema = z.object({
   PROOF_WALLETS: z.coerce.number().int().min(0).max(20).default(5),
   /** Names the proof wallets. A wallet gets slower with every payment it has made, so a new set (any short word) starts them fresh. */
   PROOF_SET: z.string().regex(/^[a-z0-9]{0,8}$/).default(""),
+  /** Names the proof guest wallets when they should be made fresh without making new host wallets; defaults to PROOF_SET. */
+  PROOF_GUEST_SET: z.string().regex(/^[a-z0-9]{0,8}$/).optional(),
   /** How many receiving wallets the proof host spreads a run over. */
   PROOF_HOST_WALLETS: z.coerce.number().int().min(1).max(60).optional(),
   /** Judge test wallets kept ready. */

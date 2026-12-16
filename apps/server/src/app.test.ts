@@ -191,6 +191,8 @@ describe("settings", () => {
     expect(readConfig(base).PROOF_HOST_WALLETS).toBeUndefined();
     expect(readConfig({ ...base, PROOF_SET: "b2", PROOF_HOST_WALLETS: "8" })).toMatchObject({ PROOF_SET: "b2", PROOF_HOST_WALLETS: 8 });
     expect(() => readConfig({ ...base, PROOF_SET: "Not Allowed" })).toThrow(/PROOF_SET/);
+    expect(readConfig(base).PROOF_GUEST_SET).toBeUndefined();
+    expect(readConfig({ ...base, PROOF_GUEST_SET: "e" }).PROOF_GUEST_SET).toBe("e");
   });
   it("reads the network from the test network's config unless a file for a local network is named", () => {
     expect(readConfig(base).NETWORK_FILE).toBeUndefined();
