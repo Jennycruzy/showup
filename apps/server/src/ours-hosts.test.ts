@@ -105,8 +105,9 @@ describe("wallets nobody is using", () => {
     expect(log).toEqual(["invoice:0x1"]);
     hosts.sweepIdle(Date.now() + IDLE_AFTER_MS + 5000);
     hosts.sweepIdle(Date.now() + IDLE_AFTER_MS + 9000);
-    expect(log).toEqual(["invoice:0x1", "slow"]);
+    // Asked again on every sweep, so a wallet whose socket dropped can go back to the fast look.
+    expect(log).toEqual(["invoice:0x1", "slow", "slow"]);
     await hosts.settle("ours", "0x1", "0xs");
-    expect(log).toEqual(["invoice:0x1", "slow", "fast", "settle:0x1"]);
+    expect(log).toEqual(["invoice:0x1", "slow", "slow", "fast", "settle:0x1"]);
   });
 });

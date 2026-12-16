@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { Person } from "./person.js";
+import { WALLET_POLLING } from "./polling.js";
+
+function walletWith(socket: { connected: boolean } | undefined) {
+  const scheduled: number[] = [];
+  const client = { options: { pollIntervalMs: 0, webSocketPollIntervalMs: 0 }, socket, schedule: (d: number) => void scheduled.push(d) };
+  const person = Object.create(Person.prototype) as Person;
+  (person as unknown as { client: unknown }).client = client;
+  (person as unknown as { wantFast: boolean }).wantFast = true;
+  return { person, client, scheduled };
+}
+
+describe("how often a wallet looks", () => {
+  it("looks slowly only when it is unused and has a socket that can wake it", () => {
+    const { person, client } = walletWith({ connected: true });
+    person.setPolling(false);
+    expect(client.options.pollIntervalMs).toBe(Person.IDLE_POLL_MS);
+    person.setPolling(true);
+    expect(client.options).toEqual(WALLET_POLLING);
+  });
+
+  it("keeps the fast look when there is no socket, and goes slow when the socket comes", () => {
+    const { person, client } = walletWith(undefined);
+    person.setPolling(false);
+    expect(client.options.pollIntervalMs).toBe(WALLET_POLLING.pollIntervalMs);
+    (client as { socket?: { connected: boolean } }).socket = { connected: true };
+    person.applyPolling();
+    expect(client.options.pollIntervalMs).toBe(Person.IDLE_POLL_MS);
+  });
+
+  it("looks at once when it goes from slow to fast", () => {
+    const { person, scheduled } = walletWith({ connected: true });
+    person.setPolling(false);
+    person.setPolling(true);
+    expect(scheduled).toEqual([0]);
+  });
+});

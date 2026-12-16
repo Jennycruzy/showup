@@ -300,11 +300,13 @@ void (async () => {
 setInterval(() => oursHosts.sweepIdle(), 15_000).unref();
 // The guest wallets wait quietly and look often only while a run is going.
 let proofPollingFast = false;
+let proofTicks = 0;
 setInterval(() => {
   const running = proofRunner.busy();
-  if (running === proofPollingFast) return;
-  proofPollingFast = running;
-  for (const p of proofPersons) p.setPolling(running);
+  if (running !== proofPollingFast) {
+    proofPollingFast = running;
+    for (const p of proofPersons) p.setPolling(running);
+  } else if (++proofTicks % 15 === 0) for (const p of proofPersons) p.applyPolling();
 }, 1000).unref();
 const proofHostWallets = config.PROOF_HOST_WALLETS ?? Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE);
 const badProofWallets = new Set<number>();

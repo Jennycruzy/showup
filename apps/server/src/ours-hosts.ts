@@ -95,8 +95,9 @@ export class OursHosts {
   /** Puts wallets nobody has used for a while on the slow look. Called now and then. */
   sweepIdle(now = Date.now()): void {
     for (const [key, wallet] of this.ready) {
-      if (this.slow.has(key) || now - (this.lastUsed.get(key) ?? 0) < IDLE_AFTER_MS) continue;
+      if (now - (this.lastUsed.get(key) ?? 0) < IDLE_AFTER_MS) continue;
       this.slow.add(key);
+      // Asked again each time: a wallet whose socket has dropped goes back to the fast look.
       wallet.setPolling?.(false);
     }
   }

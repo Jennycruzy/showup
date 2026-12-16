@@ -121,18 +121,43 @@ export class Person {
   /** How often a wallet nobody is using looks for something to sign. */
   static readonly IDLE_POLL_MS = 300_000;
 
+  private wantFast = true;
+  private slowNow = false;
+
   /** Fast while the wallet is being used, slow while it waits. An open socket still wakes it at once. */
   setPolling(fast: boolean): void {
-    const inner = this.client as unknown as { options?: { pollIntervalMs?: number; webSocketPollIntervalMs?: number }; schedule?(delay: number): void };
+    this.wantFast = fast;
+    this.applyPolling();
+  }
+
+  /**
+   * Sets the look interval from what the wallet wants and what can wake it. The network service takes a fixed number of open
+   * sockets (100 seen), so a wallet without one has nothing to wake it and keeps the fast look. Call now and then.
+   */
+  applyPolling(): void {
+    const inner = this.client as unknown as { options?: { pollIntervalMs?: number; webSocketPollIntervalMs?: number }; schedule?(delay: number): void; socket?: { connected?: boolean } };
     if (!inner.options) return;
-    inner.options.pollIntervalMs = fast ? WALLET_POLLING.pollIntervalMs : Person.IDLE_POLL_MS;
-    inner.options.webSocketPollIntervalMs = fast ? WALLET_POLLING.webSocketPollIntervalMs : Person.IDLE_POLL_MS;
-    if (fast) inner.schedule?.(0);
+    const slow = !this.wantFast && inner.socket?.connected === true;
+    inner.options.pollIntervalMs = slow ? Person.IDLE_POLL_MS : WALLET_POLLING.pollIntervalMs;
+    inner.options.webSocketPollIntervalMs = slow ? Person.IDLE_POLL_MS : WALLET_POLLING.webSocketPollIntervalMs;
+    if (!slow && this.slowNow) inner.schedule?.(0);
+    this.slowNow = slow;
   }
 
   /** Saves again whenever the library's state changes, so a crash loses at most a moment. */
   private watch(): void {
     const save = () => void this.save().catch((e) => console.error(`could not save ${this.name}:`, String(e)));
+    // A library error pauses the wallet for good and says nothing; this says which wallet and why, and asks the library to carry on.
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    this.client.on("error" as never, ((e: Error & { code?: string }) => {
+      console.error(`wallet ${this.name}: ${e.code ?? "ERROR"} ${String(e.message).slice(0, 160)}`);
+      if (retry) return;
+      retry = setTimeout(() => {
+        retry = undefined;
+        void this.client.listChannels().catch(() => undefined);
+      }, 5000);
+      retry.unref?.();
+    }) as never);
     for (const event of ["channelChanged", "balanceChanged", "paymentChanged", "invoiceChanged"] as const) {
       this.client.on(event as never, save as never);
     }
