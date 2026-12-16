@@ -887,8 +887,7 @@ export class FiberLspClient {
             await this.save(r);
             this.emit(incoming ? FiberLspEvent.InvoiceChanged : FiberLspEvent.PaymentChanged, p.info);
         }
-        else
-            await this.save(r);
+        // Nothing changed: the record is not written again (a wallet holding many open payments wrote them all out on every look).
         await this.finishIfRestored(r, p);
         return p.info;
     }
