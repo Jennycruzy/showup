@@ -255,7 +255,7 @@ const recordTimer = setInterval(() => void recorder.catchUp().then((done) => don
 
 const oursKeys = new OursDoorKeys(`${config.DATA_DIR}/ours-door-keys.json`);
 // The stress proof: a host of ours with several receiving wallets, and a few guest wallets of ours that pay the deposits.
-const PROOF_HOST = "proof-host";
+const PROOF_HOST = `proof-host${config.PROOF_SET}`;
 if (!store.host(PROOF_HOST)) engine.createHost({ id: PROOF_HOST, name: "Proof host", doorPub: oursKeys.make(PROOF_HOST), ours: true });
 const proofPayers: ProofPayer[] = [];
 const proofRunsFile = `${config.DATA_DIR}/evidence/proof-runs.json`;
@@ -264,7 +264,7 @@ const proofRunsFile = `${config.DATA_DIR}/evidence/proof-runs.json`;
 void (async () => {
   for (let k = 0; k < config.PROOF_WALLETS; k++) {
     try {
-      const name = `proof-guest-${k}`;
+      const name = `proof${config.PROOF_SET}-guest-${k}`;
       const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await makeWallet(personEnv, name, 300n);
       proofPayers.push({
         pay: async (invoice) => void (await person.client.payInvoice({ channelId: person.channelId, invoice, maxFee: CKB, concurrent: true })),
@@ -277,7 +277,7 @@ void (async () => {
   }
   console.log(`proof guest wallets ready: ${proofPayers.length}`);
 })();
-const proofHostWallets = Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE);
+const proofHostWallets = config.PROOF_HOST_WALLETS ?? Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE);
 const badProofWallets = new Set<number>();
 void (async () => {
   for (let idx = 0; idx < proofHostWallets; idx++) await oursHosts.wallet(PROOF_HOST, idx).catch((e) => console.error("proof host wallet:", String(e).slice(0, 120)));

@@ -186,6 +186,11 @@ describe("settings", () => {
     expect(readConfig(base).RECEIVING_WALLET_SIZE).toBe(8);
     expect(readConfig({ ...base, RECEIVING_WALLET_SIZE: "10" }).RECEIVING_WALLET_SIZE).toBe(10);
   });
+  it("names the proof wallets by a set, empty unless told otherwise, and spreads a run over as many host wallets as it is told", () => {
+    expect(readConfig(base)).toMatchObject({ PROOF_SET: "", PROOF_HOST_WALLETS: undefined });
+    expect(readConfig({ ...base, PROOF_SET: "b2", PROOF_HOST_WALLETS: "8" })).toMatchObject({ PROOF_SET: "b2", PROOF_HOST_WALLETS: 8 });
+    expect(() => readConfig({ ...base, PROOF_SET: "Not Allowed" })).toThrow(/PROOF_SET/);
+  });
   it("refuses a size of zero or a missing key, naming what is wrong", () => {
     expect(() => readConfig({ ...base, RECEIVING_WALLET_SIZE: "0" })).toThrow(/RECEIVING_WALLET_SIZE/);
     expect(() => readConfig({ ...base, ENGINE_SECRET_KEY: "short" })).toThrow(/ENGINE_SECRET_KEY/);

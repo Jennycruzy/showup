@@ -35,6 +35,10 @@ const schema = z.object({
   PROOF_MAX_ADMIN: z.coerce.number().int().min(50).max(500).default(50),
   /** Guest wallets of ours that pay the deposits of a /proof run. */
   PROOF_WALLETS: z.coerce.number().int().min(0).max(20).default(5),
+  /** Names the proof wallets. A wallet gets slower with every payment it has made, so a new set (any short word) starts them fresh. */
+  PROOF_SET: z.string().regex(/^[a-z0-9]{0,8}$/).default(""),
+  /** How many receiving wallets the proof host spreads a run over. */
+  PROOF_HOST_WALLETS: z.coerce.number().int().min(1).max(60).optional(),
   /** Judge test wallets kept ready. */
   JUDGE_POOL_SIZE: z.coerce.number().int().min(0).max(30).default(10),
   /** Start putting idle wallets to sleep when this many are awake (the network service allows 320). */
