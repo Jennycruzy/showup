@@ -48,6 +48,8 @@ export interface ProofRun {
   label: "JUDGE" | "OURS";
   network: "CKB testnet";
   n: number;
+  /** CKB each deposit locks. */
+  deposit: number;
   event: string;
   stage: "preparing" | "locking" | "checking in" | "waiting for no-shows" | "done" | "failed";
   startedAt: number;
@@ -82,12 +84,14 @@ export class ProofRunner {
   }
 
   /** Starts a run in the background and returns it at once. Only one run at a time. */
-  start(n: number, options: { admin?: boolean } = {}): ProofRun {
+  start(n: number, options: { admin?: boolean; deposit?: number } = {}): ProofRun {
     const max = options.admin ? this.d.adminMax ?? MAX_PROOF : MAX_PROOF;
     if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`A proof run locks between 1 and ${max} deposits.`);
+    const deposit = options.admin ? options.deposit ?? 10 : 10;
+    if (!Number.isInteger(deposit) || deposit < 1 || deposit > 10) throw new Error("A deposit in a proof run is between 1 and 10 CKB.");
     if (this.current) throw new Error("A run is going. Wait for it to finish; it takes a few minutes.");
     if (this.d.payers.length === 0) throw new Error("The proof wallets are still being made. Try again in a few minutes.");
-    const run: ProofRun = { id: `p-${this.now().toString(36)}`, label: options.admin ? "OURS" : "JUDGE", network: "CKB testnet", n, event: `proof-${this.now().toString(36)}`, stage: "preparing", startedAt: this.now(), finishedAt: null, rows: [], allLockedMs: null };
+    const run: ProofRun = { id: `p-${this.now().toString(36)}`, label: options.admin ? "OURS" : "JUDGE", network: "CKB testnet", n, deposit, event: `proof-${this.now().toString(36)}`, stage: "preparing", startedAt: this.now(), finishedAt: null, rows: [], allLockedMs: null };
     this.runs.push(run);
     this.current = run;
     void this.go(run)
@@ -106,10 +110,10 @@ export class ProofRunner {
   private async go(run: ProofRun): Promise<void> {
     const { engine, hostId } = this.d;
     // A big run needs longer to lock before the event starts.
-    const lead = this.d.leadMs ?? (run.n > MAX_PROOF ? 30 * 60_000 : 6 * 60_000);
+    const lead = this.d.leadMs ?? (run.n > MAX_PROOF ? 45 * 60_000 : 6 * 60_000);
     const graceMin = this.d.graceMin ?? 1;
     const start = this.now() + lead;
-    engine.createEvent({ id: run.event, host: hostId, title: `Proof run of ${run.n}`, place: "", start, deposit: 10, spots: run.n + 5, grace_min: graceMin, free_cancel_h: 0, lock_window_h: 1, lock_close_min: this.d.lockCloseMin ?? 1, door_open_min: 10, label: run.label });
+    engine.createEvent({ id: run.event, host: hostId, title: `Proof run of ${run.n}`, place: "", start, deposit: run.deposit, spots: run.n + 5, grace_min: graceMin, free_cancel_h: 0, lock_window_h: 1, lock_close_min: this.d.lockCloseMin ?? 1, door_open_min: 10, label: run.label });
     for (let i = 0; i < run.n; i++) {
       const r = engine.book(run.event, `proof-${i}`, run.label);
       run.rows.push({ n: i + 1, rsvp: r.id, plan: i % 2 === 0 ? "come" : "no-show", lockMs: null, state: "booked", decideMs: null, moneyBackMs: null });

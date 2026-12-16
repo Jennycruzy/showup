@@ -145,4 +145,21 @@ describe("a scripted run of ours", () => {
     expect(failed).toBe(3);
     expect(summarize(s.runner.get(run.id)!)).toMatchObject({ lockedCount: 30 });
   }, 20_000);
+
+  it("lets a run of ours use a smaller deposit, and refuses one the public may not use", () => {
+    const s = setup();
+    const run = s.runner.start(4, { admin: true, deposit: 2 });
+    expect(run.deposit).toBe(2);
+    expect(s.engine.store.event(run.event)?.deposit).toBe(2);
+    s.stop();
+  });
+
+  it("keeps the public run at 10 CKB and refuses a deposit outside 1 to 10", async () => {
+    const s = setup();
+    expect(() => s.runner.start(4, { admin: true, deposit: 11 })).toThrow(/between 1 and 10/);
+    const run = s.runner.start(3, { deposit: 1 });
+    expect(run.deposit).toBe(10);
+    await finish(s.runner, run.id);
+    s.stop();
+  }, 20_000);
 });
