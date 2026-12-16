@@ -15,6 +15,8 @@ export interface Deps {
   /** New wallets one connection may register per hour (default 30). */
   registerPerIpHour?: number;
   publicBaseUrl: string;
+  /** What the network is called; "CKB testnet" when absent. */
+  networkLabel?: string;
   network(): Promise<LspNetwork>;
   registerTenant(params: RegisterLspTenantParams): Promise<RegisterLspTenantResult>;
   chain(method: string, params: unknown[]): Promise<unknown>;
@@ -95,7 +97,7 @@ export function buildApp(deps: Deps): FastifyInstance {
   app.get("/api/network", async (_req, reply) => {
     try {
       const net = await deps.network();
-      return { label: "CKB testnet", fiberLsp: jsonSafe(net.fiberLsp), funding: jsonSafe(net.funding) };
+      return { label: deps.networkLabel ?? "CKB testnet", fiberLsp: jsonSafe(net.fiberLsp), funding: jsonSafe(net.funding) };
     } catch {
       return refuse(reply, 503, "NODE_DOWN", "The network is not answering right now. Try again in a minute.");
     }

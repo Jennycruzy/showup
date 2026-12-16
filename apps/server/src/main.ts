@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { debugRegisterTenant } from "fiber-lsp-sdk";
 import { FiberRpc, sleepIdleWallets } from "@showup/fiber";
 import { ccc } from "@ckb-ccc/core";
-import { CKB, finishRefunds, rpcCall } from "@showup/wallet";
+import { CKB, finishRefunds, parseNetwork, rpcCall, type NetworkJson } from "@showup/wallet";
 import { Person, loadTestnetNetwork, type LspNetwork } from "@showup/wallet/node";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { publicKeyOf } from "@showup/engine";
@@ -38,7 +38,9 @@ const wsProtocol = publicUrl.protocol === "https:" ? "wss:" : "ws:";
 let cached: { at: number; value: LspNetwork } | undefined;
 let refreshing: Promise<LspNetwork> | undefined;
 const loadNetwork = () =>
-  (refreshing ??= loadTestnetNetwork({
+  (refreshing ??= (config.NETWORK_FILE
+    ? Promise.resolve(parseNetwork(JSON.parse(readFileSync(config.NETWORK_FILE, "utf8")) as NetworkJson, config.CKB_RPC_URL))
+    : loadTestnetNetwork({
     ckbRpcUrl: config.CKB_RPC_URL,
     lspRpcUrl: config.LSP_RPC_URL,
     operatorToken: config.LSP_BISCUIT,
@@ -46,6 +48,7 @@ const loadNetwork = () =>
     publicWsUrl: `${wsProtocol}//${publicUrl.host}/lsp/ws`,
     shippedConfigPath: config.FNN_TESTNET_CONFIG,
   })
+  )
     .then((value) => {
       cached = { at: Date.now(), value };
       return value;
@@ -75,7 +78,7 @@ let probeHost: Deps["probeHost"];
 const keepAwake = new Set<string>();
 void (async () => {
   const env = {
-    net: { label: "CKB testnet", fiberLsp: net.fiberLsp, funding: net.funding },
+    net: { label: config.NETWORK_LABEL, fiberLsp: net.fiberLsp, funding: net.funding },
     lspRpcUrl: config.LSP_RPC_URL,
     operatorToken: config.LSP_BISCUIT,
     dir: `${config.DATA_DIR}/people`,
@@ -133,7 +136,7 @@ const makeWallet = (env: Parameters<typeof Person.create>[0], name: string, fund
 /** A wallet kept in reserve looks rarely until it is handed over. */
 const quiet = (person: Person): Person => (person.setPolling(false), person);
 const personEnv = {
-  net: { label: "CKB testnet", fiberLsp: net.fiberLsp, funding: net.funding },
+  net: { label: config.NETWORK_LABEL, fiberLsp: net.fiberLsp, funding: net.funding },
   lspRpcUrl: config.LSP_RPC_URL,
   operatorToken: config.LSP_BISCUIT,
   dir: `${config.DATA_DIR}/people`,
@@ -219,6 +222,7 @@ const app = buildApp({
   faucetPerIpDay: config.FAUCET_WALLETS_PER_IP_DAY,
   registerPerIpHour: config.REGISTER_WALLETS_PER_IP_HOUR,
   publicBaseUrl: config.PUBLIC_BASE_URL,
+  networkLabel: config.NETWORK_LABEL,
   network,
   registerTenant: (params) => debugRegisterTenant({ rpcUrl: config.LSP_RPC_URL, token: config.LSP_BISCUIT, params }),
   chain: (method, params) => rpcCall(config.CKB_RPC_URL, method, params),

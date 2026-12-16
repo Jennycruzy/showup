@@ -192,6 +192,11 @@ describe("settings", () => {
     expect(readConfig({ ...base, PROOF_SET: "b2", PROOF_HOST_WALLETS: "8" })).toMatchObject({ PROOF_SET: "b2", PROOF_HOST_WALLETS: 8 });
     expect(() => readConfig({ ...base, PROOF_SET: "Not Allowed" })).toThrow(/PROOF_SET/);
   });
+  it("reads the network from the test network's config unless a file for a local network is named", () => {
+    expect(readConfig(base).NETWORK_FILE).toBeUndefined();
+    expect(readConfig(base).NETWORK_LABEL).toBe("CKB testnet");
+    expect(readConfig({ ...base, NETWORK_FILE: "/tmp/network.json", NETWORK_LABEL: "Local network" })).toMatchObject({ NETWORK_FILE: "/tmp/network.json", NETWORK_LABEL: "Local network" });
+  });
   it("refuses a size of zero or a missing key, naming what is wrong", () => {
     expect(() => readConfig({ ...base, RECEIVING_WALLET_SIZE: "0" })).toThrow(/RECEIVING_WALLET_SIZE/);
     expect(() => readConfig({ ...base, ENGINE_SECRET_KEY: "short" })).toThrow(/ENGINE_SECRET_KEY/);

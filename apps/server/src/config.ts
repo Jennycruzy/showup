@@ -9,6 +9,10 @@ const schema = z.object({
   /** The operator access token for the LSP node. */
   LSP_BISCUIT: z.string().min(10),
   FAUCET_KEY_FILE: z.string().min(1),
+  /** A file with the network's settings, for a local test network. Without it the settings come from the test network's shipped config. */
+  NETWORK_FILE: z.string().optional(),
+  /** What the network is called on the wallet's screens. */
+  NETWORK_LABEL: z.string().min(1).max(40).default("CKB testnet"),
   FNN_TESTNET_CONFIG: z.string().default("/opt/showup/bin/config/testnet/config.yml"),
   /** Seals deposit secrets in the database. Losing it loses every held secret, so it is backed up privately. */
   ENGINE_SECRET_KEY: z.string().regex(/^[0-9a-f]{64}$/),

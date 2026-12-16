@@ -45,11 +45,19 @@ const save = async () => {
 try {
   const page = await context.newPage();
   page.on("pageerror", (e) => console.log("page error:", e.message));
+  if (process.env.WATCH) {
+    page.on("console", (m) => m.type() === "error" && console.log("console:", m.text().slice(0, 200)));
+    page.on("requestfailed", (r) => console.log("request failed:", r.method(), r.url().slice(0, 100), r.failure()?.errorText, (r.postData() ?? "").slice(0, 150), JSON.stringify(Object.keys(r.headers()))));
+    page.on("response", (r) => r.status() >= 400 && console.log("response", r.status(), r.url().slice(0, 100)));
+  }
   await page.goto(`${base}/e/${eventId}`);
   await page.getByRole("button", { name: "Hold my spot" }).click();
   await page.getByLabel("PIN").fill("123456");
   await page.getByRole("button", { name: "Make my wallet" }).click();
-  await page.getByText("Locked, not spent").first().waitFor({ timeout: 600_000 });
+  await page.getByText("Locked, not spent").first().waitFor({ timeout: Number(process.env.LOCK_WAIT_S ?? 600) * 1000 }).catch(async (e) => {
+    await page.screenshot({ path: join(shots, "cheat-stuck.png"), fullPage: true });
+    throw e;
+  });
   mark("locked, not spent");
   await save();
 
@@ -76,7 +84,7 @@ try {
   await save();
   const dir = process.env.PROBE_RECORD_DIR ?? tmpdir();
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "cheat-testnet.json"), JSON.stringify(out, null, 2));
+  writeFileSync(join(dir, process.env.RECORD_NAME ?? "cheat-testnet.json"), JSON.stringify(out, null, 2));
   await browser.close();
 }
 process.exit(0);
