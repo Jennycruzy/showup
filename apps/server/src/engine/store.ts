@@ -194,13 +194,18 @@ export class Store {
    * Chosen and written in one step, so deposits asked for at the same moment never pick the same full wallet.
    */
   assignReceivingWallet(hostId: string, hash: string, size: number): number {
-    const rows = this.db
-      .prepare("select coalesce(r.recv, 0) as idx, count(*) as n from rsvps r join events e on e.id = r.event where e.host = ? and (r.recv is not null or r.invoice is not null) and r.hash != ? group by coalesce(r.recv, 0)")
-      .all(hostId, hash) as unknown as { idx: number; n: number }[];
-    const open = [...rows].sort((a, b) => a.idx - b.idx).find((w) => w.n < size);
-    const idx = open ? open.idx : rows.length === 0 ? 0 : Math.max(...rows.map((w) => w.idx)) + 1;
+    const idx = this.nextReceivingWallet(hostId, size, hash);
     this.db.prepare("update rsvps set recv = ? where hash = ?").run(idx, hash);
     return idx;
+  }
+
+  /** The receiving wallet the next deposit of this host would use: the first one that is not full yet. */
+  nextReceivingWallet(hostId: string, size: number, exceptHash = ""): number {
+    const rows = this.db
+      .prepare("select coalesce(r.recv, 0) as idx, count(*) as n from rsvps r join events e on e.id = r.event where e.host = ? and (r.recv is not null or r.invoice is not null) and r.hash != ? group by coalesce(r.recv, 0)")
+      .all(hostId, exceptHash) as unknown as { idx: number; n: number }[];
+    const open = [...rows].sort((a, b) => a.idx - b.idx).find((w) => w.n < size);
+    return open ? open.idx : rows.length === 0 ? 0 : Math.max(...rows.map((w) => w.idx)) + 1;
   }
 
   /** The receiving wallet that holds this deposit's invoice, or, for a payout invoice, the wallet that pays it. */

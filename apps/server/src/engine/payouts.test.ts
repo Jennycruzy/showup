@@ -219,6 +219,18 @@ describe("receiving wallets", () => {
     expect(s.store.receivingWalletOf("0xnothing")).toBe(0);
   });
 
+  it("says which receiving wallet the next deposit will use, without taking it", () => {
+    const s = setup();
+    expect(s.store.nextReceivingWallet("h1", 8)).toBe(0);
+    for (let n = 0; n < 10; n++) {
+      const r = s.engine.book("e1", `g${n}`, "OURS");
+      s.store.db.prepare("update rsvps set invoice = 'inv' where id = ?").run(r.id);
+      s.store.assignReceivingWallet("h1", r.hash, 8);
+    }
+    expect(s.store.nextReceivingWallet("h1", 8)).toBe(1);
+    expect(s.store.nextReceivingWallet("h1", 8)).toBe(1);
+  });
+
   it("pay each share from the wallets that took the no-show money, the one holding most first", async () => {
     const s = setup("came", 10);
     const ids = await eventOf(s, 8, 2);

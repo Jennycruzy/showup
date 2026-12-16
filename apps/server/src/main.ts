@@ -277,7 +277,9 @@ void (async () => {
   console.log(`proof guest wallets ready: ${proofPayers.length}`);
 })();
 void (async () => {
-  for (let idx = 0; idx < Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE); idx++) await oursHosts.wallet(PROOF_HOST, idx).catch((e) => console.error("proof host wallet:", String(e).slice(0, 120)));
+  // The wallets a big run will use next: finished runs leave their wallets full, so the warm-up starts at the first one with room.
+  const first = store.nextReceivingWallet(PROOF_HOST, config.RECEIVING_WALLET_SIZE);
+  for (let idx = first; idx < first + Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE); idx++) await oursHosts.wallet(PROOF_HOST, idx).catch((e) => console.error("proof host wallet:", String(e).slice(0, 120)));
   console.log("proof host wallets ready");
 })();
 const proofRunner = new ProofRunner({
