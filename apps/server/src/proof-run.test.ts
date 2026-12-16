@@ -8,7 +8,7 @@ import { lookEveryMs, MAX_PROOF, ProofRunner, summarize } from "./proof-run.js";
 
 const door = newSigningKey();
 
-function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: string) => Promise<string>, extra: { log?: (line: string) => void; refuse?: number } = {}) {
+function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: string) => Promise<string>, extra: { log?: (line: string) => void; refuse?: number; stopped?: number } = {}) {
   const net = new FakeNetwork();
   net.oursHosts.add("proof-host");
   const store = new Store(openDb(":memory:"));
@@ -33,6 +33,7 @@ function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: str
         net.guestPays(invoice);
       },
       takeBack: async (hashes) => void back.push(hashes),
+      ok: () => p !== extra.stopped,
     })),
     leadMs: 700,
     graceMin: 0,
@@ -55,6 +56,17 @@ const finish = async (runner: ProofRunner, id: string) => {
 };
 
 describe("the stress proof", () => {
+  it("leaves out a paying wallet that has stopped, and says so", async () => {
+    const lines: string[] = [];
+    const s = setup(3, undefined, { log: (l) => lines.push(l), stopped: 1 });
+    const run = s.runner.start(6, { admin: true });
+    const done = await finish(s.runner, run.id);
+    s.stop();
+    expect(done.rows.every((r) => r.state.startsWith("released") || r.state.startsWith("claimed"))).toBe(true);
+    expect(s.paid.every((p) => !p.startsWith("1:"))).toBe(true);
+    expect(lines.some((l) => /1 of 3 paying wallets have stopped/.test(l))).toBe(true);
+  }, 45_000);
+
   it("logs every step of every paying wallet, so a wallet that stops shows where", async () => {
     const lines: string[] = [];
     const s = setup(2, undefined, { log: (l) => lines.push(l), refuse: 1 });

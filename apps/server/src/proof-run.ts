@@ -8,6 +8,8 @@ export interface ProofPayer {
   pay(invoice: string): Promise<void>;
   /** Takes released deposits back into the guest wallet. */
   takeBack(hashes: string[]): Promise<void>;
+  /** False for a wallet that has stopped (its library paused it); such a wallet is left out of a run. */
+  ok?(): boolean;
 }
 
 export interface ProofDeps {
@@ -126,7 +128,10 @@ export class ProofRunner {
       run.rows.push({ n: i + 1, rsvp: r.id, plan: i % 2 === 0 ? "come" : "no-show", lockMs: null, state: "booked", decideMs: null, moneyBackMs: null });
     }
 
-    const say = (i: number, text: string) => this.d.log?.(`proof ${run.id} deposit ${i + 1} (wallet ${i % this.d.payers.length}): ${text}`);
+    const payers = this.d.payers.filter((p) => p.ok?.() !== false);
+    if (payers.length === 0) throw new Error("None of the proof wallets can pay right now.");
+    if (payers.length < this.d.payers.length) this.d.log?.(`proof ${run.id}: ${this.d.payers.length - payers.length} of ${this.d.payers.length} paying wallets have stopped and are left out`);
+    const say = (i: number, text: string) => this.d.log?.(`proof ${run.id} deposit ${i + 1} (wallet ${i % payers.length}): ${text}`);
     const began = this.now();
 
     // Every invoice is made first, so the payments start together.
@@ -163,7 +168,7 @@ export class ProofRunner {
     await Promise.all(
       run.rows.map(async (row, i) => {
         say(i, "pay sent");
-        await this.d.payers[i % this.d.payers.length]!.pay(invoices[i]!).then(
+        await payers[i % payers.length]!.pay(invoices[i]!).then(
           () => say(i, `pay result: ok after ${this.now() - paying} ms`),
           (error) => say(i, `pay result: refused after ${this.now() - paying} ms: ${String(error instanceof Error ? error.message : error).slice(0, 120)}`),
         );
@@ -204,8 +209,8 @@ export class ProofRunner {
     const back = this.now();
     const released = locked.filter((r) => r.plan === "come" && r.state.startsWith("released"));
     await Promise.all(
-      this.d.payers.map((payer, p) => {
-        const mine = released.filter((_, i) => i % this.d.payers.length === p);
+      payers.map((payer, p) => {
+        const mine = released.filter((_, i) => i % payers.length === p);
         return mine.length ? payer.takeBack(mine.map((r) => engine.store.rsvp(r.rsvp)!.hash)).catch(() => undefined) : undefined;
       }),
     );

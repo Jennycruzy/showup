@@ -209,8 +209,8 @@ const shutDown = () => {
     clearInterval(recordTimer);
     // A decision is written before it is carried out, so stopping here loses nothing: the keeper finishes it after the start.
     await app.close().catch(() => undefined);
-    // The hosts' wallets are written to disk before the process ends: a wallet that stops behind the network service cannot sign again.
-    await Promise.race([oursHosts.flush(), new Promise((resolve) => setTimeout(resolve, 8000))]);
+    // The wallets we run are written to disk before the process ends: a wallet that stops behind the network service cannot sign again.
+    await Promise.race([Promise.all([oursHosts.flush(), ...proofPersons.map((p) => p.save().catch(() => undefined))]), new Promise((resolve) => setTimeout(resolve, 8000))]);
     process.exit(0);
   })();
 };
@@ -278,6 +278,7 @@ void (async () => {
       person.setPolling(false);
       proofPersons.push(person);
       proofPayers.push({
+        ok: () => !person.paused(),
         pay: async (invoice) => {
           try {
             await person.client.payInvoice({ channelId: person.channelId, invoice, maxFee: CKB, concurrent: true });

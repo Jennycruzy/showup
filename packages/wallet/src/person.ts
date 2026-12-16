@@ -118,6 +118,11 @@ export class Person {
     return person;
   }
 
+  /** True once the library has stopped this wallet after an error it cannot get past. */
+  paused(): boolean {
+    return (this.client as unknown as { paused?: boolean }).paused === true;
+  }
+
   /** How often a wallet nobody is using looks for something to sign. */
   static readonly IDLE_POLL_MS = 300_000;
 
@@ -149,9 +154,15 @@ export class Person {
     const save = () => void this.save().catch((e) => console.error(`could not save ${this.name}:`, String(e)));
     // A library error pauses the wallet for good and says nothing; this says which wallet and why, and asks the library to carry on.
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let lastLine = "";
+    let lastAt = 0;
     this.client.on("error" as never, ((e: Error & { code?: string }) => {
-      console.error(`wallet ${this.name}: ${e.code ?? "ERROR"} ${String(e.message).slice(0, 160)}`);
-      if (retry) return;
+      const line = `wallet ${this.name}: ${e.code ?? "ERROR"} ${String(e.message).slice(0, 160)}`;
+      if (line !== lastLine || Date.now() - lastAt > 60_000) console.error(line);
+      lastLine = line;
+      lastAt = Date.now();
+      // Only a network error passes by itself; a refusal of the wallet's own state stays as it is.
+      if (retry || e.code !== "NETWORK") return;
       retry = setTimeout(() => {
         retry = undefined;
         void this.client.listChannels().catch(() => undefined);
