@@ -62,6 +62,9 @@ export interface ProofRun {
 
 export const MAX_PROOF = 50;
 
+/** Every look at the node costs the same however many deposits there are, so a bigger run looks less often per deposit. */
+export const lookEveryMs = (n: number): number => 500 * Math.max(1, Math.ceil(n / 50));
+
 export class ProofRunner {
   private readonly runs: ProofRun[] = [];
   private current: ProofRun | null = null;
@@ -144,18 +147,20 @@ export class ProofRunner {
     await Promise.all(makers);
 
     // All deposits are paid at once, spread over our guest wallets.
+    const lookMs = lookEveryMs(run.n);
+    const looks = Math.ceil((run.n > MAX_PROOF ? 600_000 : 120_000) / lookMs);
     const paying = this.now();
     await Promise.all(
       run.rows.map(async (row, i) => {
         await this.d.payers[i % this.d.payers.length]!.pay(invoices[i]!).catch(() => undefined);
         // The engine sees the lock when the host's wallet has taken the transfer.
-        for (let tries = 0; tries < (run.n > MAX_PROOF ? 1200 : 240); tries++) {
+        for (let tries = 0; tries < looks; tries++) {
           if (await engine.observeLock(row.rsvp).catch(() => false)) {
             row.lockMs = this.now() - paying;
             row.state = "locked";
             return;
           }
-          await new Promise((resolve) => setTimeout(resolve, 500));
+          await new Promise((resolve) => setTimeout(resolve, lookMs));
         }
         row.state = "not locked";
       }),

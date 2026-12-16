@@ -4,7 +4,7 @@ import { openDb } from "./engine/db.js";
 import { Engine } from "./engine/engine.js";
 import { FakeNetwork } from "./engine/fake.js";
 import { Store } from "./engine/store.js";
-import { MAX_PROOF, ProofRunner, summarize } from "./proof-run.js";
+import { lookEveryMs, MAX_PROOF, ProofRunner, summarize } from "./proof-run.js";
 
 const door = newSigningKey();
 
@@ -162,4 +162,13 @@ describe("a scripted run of ours", () => {
     await finish(s.runner, run.id);
     s.stop();
   }, 20_000);
+});
+
+describe("how often a run looks for its locks", () => {
+  it("is every half second up to 50 deposits and less often as the run grows", () => {
+    expect(lookEveryMs(1)).toBe(500);
+    expect(lookEveryMs(50)).toBe(500);
+    expect(lookEveryMs(51)).toBe(1000);
+    expect(lookEveryMs(300)).toBe(3000);
+  });
 });
