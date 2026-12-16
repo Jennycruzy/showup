@@ -261,13 +261,23 @@ const proofPayers: ProofPayer[] = [];
 const proofRunsFile = `${config.DATA_DIR}/evidence/proof-runs.json`;
 // Made in the background: the guest wallets that pay (the ones already made come back at once), and the host's receiving wallets
 // (a run of 50 needs seven, a scripted run of 300 needs thirty-eight). The two lines of work go side by side.
+const proofPayErrors = new Set<string>();
 void (async () => {
   for (let k = 0; k < config.PROOF_WALLETS; k++) {
     try {
       const name = `proof${config.PROOF_SET}-guest-${k}`;
       const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await makeWallet(personEnv, name, 300n);
       proofPayers.push({
-        pay: async (invoice) => void (await person.client.payInvoice({ channelId: person.channelId, invoice, maxFee: CKB, concurrent: true })),
+        pay: async (invoice) => {
+          try {
+            await person.client.payInvoice({ channelId: person.channelId, invoice, maxFee: CKB, concurrent: true });
+          } catch (e) {
+            const why = String(e).slice(0, 140);
+            if (!proofPayErrors.has(why)) console.error(`a proof payment was refused (${name}):`, why);
+            proofPayErrors.add(why);
+            throw e;
+          }
+        },
         takeBack: async (hashes) => void (await finishRefunds(person.client, hashes as `0x${string}`[], { intervalMs: 200, timeoutMs: 180_000 })),
       });
       keepAwake.add(person.tenantId);
