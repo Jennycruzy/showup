@@ -219,16 +219,11 @@ describe("receiving wallets", () => {
     expect(s.store.receivingWalletOf("0xnothing")).toBe(0);
   });
 
-  it("says which receiving wallet the next deposit will use, without taking it", () => {
+  it("puts a deposit on the receiving wallet it is told to, and pays from there", () => {
     const s = setup();
-    expect(s.store.nextReceivingWallet("h1", 8)).toBe(0);
-    for (let n = 0; n < 10; n++) {
-      const r = s.engine.book("e1", `g${n}`, "OURS");
-      s.store.db.prepare("update rsvps set invoice = 'inv' where id = ?").run(r.id);
-      s.store.assignReceivingWallet("h1", r.hash, 8);
-    }
-    expect(s.store.nextReceivingWallet("h1", 8)).toBe(1);
-    expect(s.store.nextReceivingWallet("h1", 8)).toBe(1);
+    const r = s.engine.book("e1", "g1", "OURS");
+    s.store.setReceivingWallet(r.hash, 5);
+    expect(s.store.receivingWalletOf(r.hash)).toBe(5);
   });
 
   it("pay each share from the wallets that took the no-show money, the one holding most first", async () => {

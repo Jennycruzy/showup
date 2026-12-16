@@ -15,7 +15,8 @@ export interface ProofDeps {
   hostId: string;
   /** The host's door key, for the check-in codes. */
   doorSecret(): string;
-  makeInvoice(hostId: string, hash: string, amountCkb: number, finalDeltaMs: number): Promise<string>;
+  /** `slot` is the deposit's number in the run, so the host's wallets can be used evenly. */
+  makeInvoice(hostId: string, hash: string, amountCkb: number, finalDeltaMs: number, slot: number): Promise<string>;
   payers: ProofPayer[];
   now?: () => number;
   /** Where finished runs are kept. */
@@ -125,7 +126,7 @@ export class ProofRunner {
         let invoice = "";
         for (let tries = 0; ; tries++) {
           try {
-            invoice = await this.d.makeInvoice(hostId, prep.hash, prep.amount, prep.finalExpiryDeltaMs);
+            invoice = await this.d.makeInvoice(hostId, prep.hash, prep.amount, prep.finalExpiryDeltaMs, i);
             break;
           } catch (error) {
             if (tries >= 4) throw error;

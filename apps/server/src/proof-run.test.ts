@@ -15,12 +15,14 @@ function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: str
   const engine = new Engine(store, net, { sealKey: `0x${"07".repeat(32)}`, signKey: newSigningKey().secretKey, followUp: { stepMs: 1, maxMs: 0 }, answerWithinMs: 200 });
   engine.createHost({ id: "proof-host", name: "Proof host", doorPub: door.publicKey, ours: true });
   const paid: string[] = [];
+  const slots: number[] = [];
   const back: string[][] = [];
   const runner = new ProofRunner({
     engine,
     hostId: "proof-host",
     doorSecret: () => door.secretKey,
-    makeInvoice: async (_h, hash) => {
+    makeInvoice: async (_h, hash, _a, _d, slot) => {
+      slots.push(slot);
       const made = wrap ? await wrap((h) => (net.make(h), h))(hash) : (net.make(hash), hash);
       return made;
     },
@@ -37,7 +39,7 @@ function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: str
     adminMax: 80,
   });
   const ticker = setInterval(() => void engine.tick(), 100);
-  return { net, engine, runner, paid, back, stop: () => clearInterval(ticker) };
+  return { net, engine, runner, paid, back, slots, stop: () => clearInterval(ticker) };
 }
 
 const finish = async (runner: ProofRunner, id: string) => {
@@ -138,6 +140,7 @@ describe("a scripted run of ours", () => {
     const run = s.runner.start(30, { admin: true });
     await finish(s.runner, run.id);
     s.stop();
+    expect([...new Set(s.slots)].sort((a, b) => a - b)).toEqual(Array.from({ length: 30 }, (_, i) => i));
     expect(most).toBeLessThanOrEqual(12);
     expect(failed).toBe(3);
     expect(summarize(s.runner.get(run.id)!)).toMatchObject({ lockedCount: 30 });

@@ -276,17 +276,21 @@ void (async () => {
   }
   console.log(`proof guest wallets ready: ${proofPayers.length}`);
 })();
+const proofHostWallets = Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE);
 void (async () => {
-  // The wallets a big run will use next: finished runs leave their wallets full, so the warm-up starts at the first one with room.
-  const first = store.nextReceivingWallet(PROOF_HOST, config.RECEIVING_WALLET_SIZE);
-  for (let idx = first; idx < first + Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE); idx++) await oursHosts.wallet(PROOF_HOST, idx).catch((e) => console.error("proof host wallet:", String(e).slice(0, 120)));
+  for (let idx = 0; idx < proofHostWallets; idx++) await oursHosts.wallet(PROOF_HOST, idx).catch((e) => console.error("proof host wallet:", String(e).slice(0, 120)));
   console.log("proof host wallets ready");
 })();
 const proofRunner = new ProofRunner({
   engine,
   hostId: PROOF_HOST,
   doorSecret: () => oursKeys.secret(PROOF_HOST)!,
-  makeInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs, store.assignReceivingWallet(hostId, hash, config.RECEIVING_WALLET_SIZE)),
+  // A run's deposits are spread evenly over the proof host's wallets that are already open, so a run never waits for a new wallet.
+  makeInvoice: (hostId, hash, amountCkb, finalDeltaMs, slot) => {
+    const idx = slot % proofHostWallets;
+    store.setReceivingWallet(hash, idx);
+    return oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs, idx);
+  },
   payers: proofPayers,
   adminMax: config.PROOF_MAX_ADMIN,
   save: (runs) => {
