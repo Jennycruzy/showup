@@ -2,8 +2,32 @@
   "note": "Three deposits locked on the test network with nobody to release or pay them. Read from the nodes on 13 Dec 2026 00:12 UTC, 453 minutes after the first lock. All three were still waiting then.",
   "label": "OURS",
   "deposits": [
-    { "asked_minutes": 160, "locked_at": "2026-12-12T16:38:30Z", "guest_side_expiry": "2026-12-16T05:58:36Z", "host_side_expiry": "2026-12-16T01:58:36Z", "back_with_guest_at": null },
-    { "asked_minutes": 300, "locked_at": "2026-12-12T16:42:31Z", "guest_side_expiry": "2026-12-24T04:22:27Z", "host_side_expiry": "2026-12-16T05:42:29Z", "back_with_guest_at": null },
-    { "asked_minutes": 480, "locked_at": "2026-12-12T16:42:35Z", "guest_side_expiry": "2026-12-14T23:22:31Z", "host_side_expiry": "2026-12-14T19:22:31Z", "back_with_guest_at": null }
-  ]
+    {
+      "asked_minutes": 160,
+      "locked_at": "2026-12-12T16:38:30Z",
+      "guest_side_expiry": "2026-12-16T05:58:36Z",
+      "host_side_expiry": "2026-12-16T01:58:36Z",
+      "back_with_guest_at": null
+    },
+    {
+      "asked_minutes": 300,
+      "locked_at": "2026-12-12T16:42:31Z",
+      "guest_side_expiry": "2026-12-24T04:22:27Z",
+      "host_side_expiry": "2026-12-16T05:42:29Z",
+      "back_with_guest_at": null
+    },
+    {
+      "asked_minutes": 480,
+      "locked_at": "2026-12-12T16:42:35Z",
+      "guest_side_expiry": "2026-12-14T23:22:31Z",
+      "host_side_expiry": "2026-12-14T19:22:31Z",
+      "back_with_guest_at": null
+    }
+  ],
+  "checked_again": {
+    "at": "2026-12-16T03:13:30Z",
+    "hours_after_first_lock": 82.5,
+    "all_three_back_through_fiber": false,
+    "what_happened": "The guest's wallet had been closed the whole time. When it was opened the node closed the channel by force (03:14), the closing transaction was confirmed at 03:15, and at 08:25 UTC the channel's money was still in that transaction's cell on the chain, not yet in the guest's address."
+  }
 }

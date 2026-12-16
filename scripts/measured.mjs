@@ -16,9 +16,18 @@ const proof = JSON.parse(readFileSync(join(root, "evidence", "proof-50-testnet.j
 const cheat = JSON.parse(readFileSync(join(root, "evidence", "cheat-testnet.json"), "utf8"));
 const many = JSON.parse(readFileSync(join(root, "evidence", "many-wallets-devnet.json"), "utf8"));
 const off = JSON.parse(readFileSync(join(root, "evidence", "engine-off-testnet.json"), "utf8"));
+const again = JSON.parse(readFileSync(join(root, "evidence", "proof-50-again-testnet.json"), "utf8"));
 const day = (iso) => iso.replace("T", " ").replace(/:\d\dZ$/, " UTC");
 const hours = (a, b) => `${Math.round((Date.parse(b) - Date.parse(a)) / 360000) / 10} h`;
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
+const at = (xs, f) => xs[Math.min(xs.length - 1, Math.floor(xs.length * f))];
+function stressLine(proof, intro) {
+    const locks = proof.rows.map((r) => r.lockMs).filter((x) => x !== null).sort((a, b) => a - b);
+    const decides = proof.rows.filter((r) => r.plan === "come").map((r) => r.decideMs).filter((x) => x !== null).sort((a, b) => a - b);
+    const backs = proof.rows.map((r) => r.moneyBackMs).filter((x) => x !== null).sort((a, b) => a - b);
+    const claims = proof.rows.filter((r) => r.plan === "no-show").map((r) => r.decideMs).filter((x) => x !== null).sort((a, b) => a - b);
+    return `${intro}: all ${locks.length} were locked, the last ${secs(proof.allLockedMs)} after the first payment (middle ${secs(at(locks, 0.5))}). ${decides.length} checked in at the same moment: each was released ${secs(at(decides, 0.5))} (middle) to ${secs(decides.at(-1))} (slowest) after its check-in, and the guests' wallets had all ${backs.length} deposits back ${secs(backs.at(-1))} after the last release. ${claims.length} did not come and were paid to the host ${secs(at(claims, 0.5))} (middle) to ${secs(claims.at(-1))} (slowest) after the grace time ended.`;
+}
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 const stat = (xs) => `${secs(median(xs))} (fastest ${secs(Math.min(...xs))}, slowest ${secs(Math.max(...xs))})`;
@@ -41,14 +50,9 @@ const lines = [
   "",
   `A host who has closed the app when the grace time ends (3 guests, 2 came, 1 did not): the guests were told "${closed.while_closed.guest_a_sees}" Once the host opened the app again, all payments were sent ${secs(closed.seconds_from_opening_the_app_to_every_payment_sent * 1000)} later and both guests saw their share ${secs(closed.seconds_from_opening_the_app_to_guests_seeing_their_share * 1000)} after the host opened it.`,
   "",
-  (() => {
-    const locks = proof.rows.map((r) => r.lockMs).filter((x) => x !== null).sort((a, b) => a - b);
-    const decides = proof.rows.filter((r) => r.plan === "come").map((r) => r.decideMs).filter((x) => x !== null).sort((a, b) => a - b);
-    const backs = proof.rows.map((r) => r.moneyBackMs).filter((x) => x !== null).sort((a, b) => a - b);
-    const claims = proof.rows.filter((r) => r.plan === "no-show").map((r) => r.decideMs).filter((x) => x !== null).sort((a, b) => a - b);
-    const at = (xs, f) => xs[Math.min(xs.length - 1, Math.floor(xs.length * f))];
-    return `The stress proof on the test network, ${proof.n} deposits locked at once from 5 guest wallets into the host's wallets (eight deposits each): all ${locks.length} were locked, the last ${secs(proof.allLockedMs)} after the first payment (middle ${secs(at(locks, 0.5))}). ${decides.length} checked in at the same moment: each was released ${secs(at(decides, 0.5))} (middle) to ${secs(decides.at(-1))} (slowest) after its check-in, and the guests' wallets had all ${backs.length} deposits back ${secs(backs.at(-1))} after the last release. ${claims.length} did not come and were paid to the host ${secs(at(claims, 0.5))} (middle) to ${secs(claims.at(-1))} (slowest) after the grace time ended.`;
-  })(),
+  stressLine(proof, `The stress proof on the test network, ${proof.n} deposits locked at once from 5 guest wallets into the host's wallets (eight deposits each)`),
+  "",
+  stressLine(again, `The same run again on fresh wallets (6 guest wallets, 7 host wallets), after much more traffic on the same server`),
   "",
   `A judge takes one of the ready test wallets in a phone-sized browser: ${secs(judge.seconds_from_taking_the_wallet_to_locked * 1000)} from the tap to "Locked, not spent". Then ${secs(judge.seconds_from_pin_on_the_door_link_to_money_back * 1000)} from entering the PIN on the door link to the money back.`,
   "",
@@ -67,6 +71,8 @@ const lines = [
   "| Asked to last | Locked | Guest's side ends | Time after the lock | Back with the guest |",
   "|---|---|---|---|---|",
   ...off.deposits.map((d) => `| ${d.asked_minutes} min | ${day(d.locked_at)} | ${day(d.guest_side_expiry)} | ${hours(d.locked_at, d.guest_side_expiry)} | ${d.back_with_guest_at ? day(d.back_with_guest_at) : "not yet"} |`),
+  "",
+  `Checked again ${day(off.checked_again.at)}, ${off.checked_again.hours_after_first_lock} hours after the first lock: none of the three had come back through the network. ${off.checked_again.what_happened}`,
 ];
 const section = lines.join("\n");
 if (process.argv.includes("--write")) {
