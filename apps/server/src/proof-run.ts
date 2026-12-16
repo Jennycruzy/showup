@@ -28,6 +28,10 @@ export interface ProofDeps {
   lockCloseMin?: number;
   /** The most an admin-started run may lock (scripted runs of ours). */
   adminMax?: number;
+  /** One line per step of every paying wallet, so a wallet that stops shows where. */
+  log?(line: string): void;
+  /** How long a run waits for its deposits to lock before it calls one not locked. */
+  lockWaitMs?: number;
 }
 
 export interface ProofRow {
@@ -122,6 +126,9 @@ export class ProofRunner {
       run.rows.push({ n: i + 1, rsvp: r.id, plan: i % 2 === 0 ? "come" : "no-show", lockMs: null, state: "booked", decideMs: null, moneyBackMs: null });
     }
 
+    const say = (i: number, text: string) => this.d.log?.(`proof ${run.id} deposit ${i + 1} (wallet ${i % this.d.payers.length}): ${text}`);
+    const began = this.now();
+
     // Every invoice is made first, so the payments start together.
     run.stage = "locking";
     const invoices: string[] = new Array(run.rows.length);
@@ -132,10 +139,13 @@ export class ProofRunner {
         const prep = engine.prepareLock(row.rsvp);
         let invoice = "";
         for (let tries = 0; ; tries++) {
+          say(i, `invoice asked${tries ? ` (try ${tries + 1})` : ""}`);
           try {
             invoice = await this.d.makeInvoice(hostId, prep.hash, prep.amount, prep.finalExpiryDeltaMs, i);
+            say(i, `invoice got after ${this.now() - began} ms`);
             break;
           } catch (error) {
+            say(i, `invoice failed: ${String(error instanceof Error ? error.message : error).slice(0, 120)}`);
             if (tries >= 4) throw error;
             await new Promise((resolve) => setTimeout(resolve, 500 * (tries + 1)));
           }
@@ -148,21 +158,27 @@ export class ProofRunner {
 
     // All deposits are paid at once, spread over our guest wallets.
     const lookMs = lookEveryMs(run.n);
-    const looks = Math.ceil((run.n > MAX_PROOF ? 600_000 : 120_000) / lookMs);
+    const looks = Math.ceil((this.d.lockWaitMs ?? (run.n > MAX_PROOF ? 600_000 : 120_000)) / lookMs);
     const paying = this.now();
     await Promise.all(
       run.rows.map(async (row, i) => {
-        await this.d.payers[i % this.d.payers.length]!.pay(invoices[i]!).catch(() => undefined);
+        say(i, "pay sent");
+        await this.d.payers[i % this.d.payers.length]!.pay(invoices[i]!).then(
+          () => say(i, `pay result: ok after ${this.now() - paying} ms`),
+          (error) => say(i, `pay result: refused after ${this.now() - paying} ms: ${String(error instanceof Error ? error.message : error).slice(0, 120)}`),
+        );
         // The engine sees the lock when the host's wallet has taken the transfer.
         for (let tries = 0; tries < looks; tries++) {
           if (await engine.observeLock(row.rsvp).catch(() => false)) {
             row.lockMs = this.now() - paying;
             row.state = "locked";
+            say(i, `lock seen after ${row.lockMs} ms`);
             return;
           }
           await new Promise((resolve) => setTimeout(resolve, lookMs));
         }
         row.state = "not locked";
+        say(i, `no lock seen after ${this.now() - paying} ms (looked ${looks} times)`);
       }),
     );
     run.allLockedMs = this.now() - paying;

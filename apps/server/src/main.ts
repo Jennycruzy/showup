@@ -307,6 +307,7 @@ const proofRunner = new ProofRunner({
     }),
   payers: proofPayers,
   adminMax: config.PROOF_MAX_ADMIN,
+  log: (line) => console.log(line),
   save: (runs) => {
     try {
       writeFileSync(proofRunsFile, JSON.stringify(runs));

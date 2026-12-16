@@ -8,7 +8,7 @@ import { lookEveryMs, MAX_PROOF, ProofRunner, summarize } from "./proof-run.js";
 
 const door = newSigningKey();
 
-function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: string) => Promise<string>) {
+function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: string) => Promise<string>, extra: { log?: (line: string) => void; refuse?: number } = {}) {
   const net = new FakeNetwork();
   net.oursHosts.add("proof-host");
   const store = new Store(openDb(":memory:"));
@@ -28,6 +28,7 @@ function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: str
     },
     payers: Array.from({ length: payers }, (_, p) => ({
       pay: async (invoice) => {
+        if (p === extra.refuse) throw new Error("no route to the host");
         paid.push(`${p}:${invoice}`);
         net.guestPays(invoice);
       },
@@ -37,6 +38,8 @@ function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: str
     graceMin: 0,
     lockCloseMin: 0,
     adminMax: 80,
+    log: extra.log,
+    lockWaitMs: extra.refuse === undefined ? undefined : 1500,
   });
   const ticker = setInterval(() => void engine.tick(), 100);
   return { net, engine, runner, paid, back, slots, stop: () => clearInterval(ticker) };
@@ -52,6 +55,18 @@ const finish = async (runner: ProofRunner, id: string) => {
 };
 
 describe("the stress proof", () => {
+  it("logs every step of every paying wallet, so a wallet that stops shows where", async () => {
+    const lines: string[] = [];
+    const s = setup(2, undefined, { log: (l) => lines.push(l), refuse: 1 });
+    s.runner.start(4, { admin: true });
+    for (let i = 0; i < 400 && !lines.some((l) => l.includes("no lock seen")); i++) await new Promise((r) => setTimeout(r, 50));
+    s.stop();
+    const of = (n: number) => lines.filter((l) => l.includes(`deposit ${n} `)).map((l) => l.replace(/^proof \S+ deposit \d+ \(wallet \d+\): /, "").replace(/ after \d+ ms/, "").replace(/\(looked.*/, "").trim());
+    expect(of(1)).toEqual(["invoice asked", "invoice got", "pay sent", "pay result: ok", "lock seen"]);
+    expect(of(2).slice(0, 4)).toEqual(["invoice asked", "invoice got", "pay sent", "pay result: refused: no route to the host"]);
+    expect(of(2).at(-1)).toMatch(/^no lock seen/);
+  }, 30_000);
+
   it("locks all deposits at once, releases half at the door and claims the rest, and times each", async () => {
     const s = setup();
     const run = s.runner.start(10);
