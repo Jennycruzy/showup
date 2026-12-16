@@ -119,7 +119,7 @@ export class Person {
   }
 
   /** How often a wallet nobody is using looks for something to sign. */
-  static readonly IDLE_POLL_MS = 20_000;
+  static readonly IDLE_POLL_MS = 60_000;
 
   /** Fast while the wallet is being used, slow while it waits. An open socket still wakes it at once. */
   setPolling(fast: boolean): void {
