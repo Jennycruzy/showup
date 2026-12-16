@@ -7,6 +7,7 @@ import { Person, loadTestnetNetwork, type LspNetwork } from "@showup/wallet/node
 import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { publicKeyOf } from "@showup/engine";
 import { buildApp, type Deps } from "./app.js";
+import { onFirstWorking } from "./spread.js";
 import { openDb } from "./engine/db.js";
 import { Engine } from "./engine/engine.js";
 import { evidenceRow, writeEvidence } from "./engine/evidence.js";
@@ -277,6 +278,7 @@ void (async () => {
   console.log(`proof guest wallets ready: ${proofPayers.length}`);
 })();
 const proofHostWallets = Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE);
+const badProofWallets = new Set<number>();
 void (async () => {
   for (let idx = 0; idx < proofHostWallets; idx++) await oursHosts.wallet(PROOF_HOST, idx).catch((e) => console.error("proof host wallet:", String(e).slice(0, 120)));
   console.log("proof host wallets ready");
@@ -286,11 +288,12 @@ const proofRunner = new ProofRunner({
   hostId: PROOF_HOST,
   doorSecret: () => oursKeys.secret(PROOF_HOST)!,
   // A run's deposits are spread evenly over the proof host's wallets that are already open, so a run never waits for a new wallet.
-  makeInvoice: (hostId, hash, amountCkb, finalDeltaMs, slot) => {
-    const idx = slot % proofHostWallets;
-    store.setReceivingWallet(hash, idx);
-    return oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs, idx);
-  },
+  // A wallet that fails is set aside for the rest of the run and the deposit goes to the next one.
+  makeInvoice: (hostId, hash, amountCkb, finalDeltaMs, slot) =>
+    onFirstWorking(proofHostWallets, slot, badProofWallets, async (idx) => {
+      store.setReceivingWallet(hash, idx);
+      return oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs, idx);
+    }),
   payers: proofPayers,
   adminMax: config.PROOF_MAX_ADMIN,
   save: (runs) => {
