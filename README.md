@@ -93,13 +93,15 @@ In a phone-sized browser (390 px) on the hosted app (one run): 116.9 s from choo
 
 In a desktop-sized browser (1280 px) on the hosted app (one run): 101.5 s from choosing a PIN to "Locked, not spent", including test coins and setting up the wallet; 12.7 s from entering the PIN on the door link to the money back, including opening the wallet again.
 
-No-show money at an event with 10 guests on the test network (6 came, 4 did not, 2 of those who came had closed their phones): the 4 deposits of 10 CKB went to the host, 18 CKB was shared, 3 CKB each, as 18 small payments of 1 CKB. All payments were sent 124.6 s after the grace time ended; guests with open phones saw their share 140.7 s after it ended; guests with closed phones took theirs 184.7 s after opening the app again.
+No-show money at an event with 10 guests on the test network (6 came, 4 did not, 2 of those who came had closed their phones): the 4 deposits of 10 CKB went to the host, 18 CKB was shared, 3 CKB each, as 18 small payments of 1 CKB. All payments were sent 95.6 s after the grace time ended; guests with open phones saw their share 107.0 s after it ended; guests with closed phones took theirs 128.1 s after opening the app again.
 
 The run above was slowed by our own keeper, which looked at every old payment on every pass. After that was fixed, a smaller event (5 guests, 3 came, 1 with a closed phone): all 9 payments were sent 40.1 s after the grace time ended, open phones saw their share 45.6 s after it ended, and the closed phone took its share 79.1 s after the app was opened again.
 
 A host who has closed the app when the grace time ends (3 guests, 2 came, 1 did not): the guests were told "Your share of the no-show money: about 2 CKB. It is paid when the host's wallet opens." Once the host opened the app again, all payments were sent 31.2 s later and both guests saw their share 50.1 s after the host opened it.
 
 The stress proof on the test network, 50 deposits locked at once from 5 guest wallets into the host's wallets (eight deposits each): all 50 were locked, the last 102.7 s after the first payment (middle 87.5 s). 25 checked in at the same moment: each was released 43.5 s (middle) to 43.9 s (slowest) after its check-in, and the guests' wallets had all 25 deposits back 10.4 s after the last release. 25 did not come and were paid to the host 36.4 s (middle) to 47.1 s (slowest) after the grace time ended.
+
+The same run again on fresh wallets (6 guest wallets, 7 host wallets), after much more traffic on the same server: all 50 were locked, the last 165.5 s after the first payment (middle 145.4 s). 25 checked in at the same moment: each was released 76.4 s (middle) to 84.6 s (slowest) after its check-in, and the guests' wallets had all 25 deposits back 185.9 s after the last release. 25 did not come and were paid to the host 61.3 s (middle) to 80.4 s (slowest) after the grace time ended.
 
 A judge takes one of the ready test wallets in a phone-sized browser: 5.7 s from the tap to "Locked, not spent". Then 5.7 s from entering the PIN on the door link to the money back.
 
@@ -117,6 +119,8 @@ A lock on the test network, one guest wallet and a host wallet, by how many depo
 | 20 | 6.5 s |
 | 25 | 6.3 s |
 
+On a local test network set to 320 resident wallets: 110 wallets made in 10 waves of 11, each locking and releasing a deposit. All 110 stayed awake at once, and the Fiber node used at most 168 MB of memory (97 MB with the first 11).
+
 A lock that nobody resolves does not come back sooner than about 2 days after it was made, because each network hop adds its own safety margin. Three deposits on the test network, asked to last 160, 300 and 480 minutes:
 
 | Asked to last | Locked | Guest's side ends | Time after the lock | Back with the guest |
@@ -124,6 +128,8 @@ A lock that nobody resolves does not come back sooner than about 2 days after it
 | 160 min | 2026-12-12 16:38 UTC | 2026-12-16 05:58 UTC | 85.3 h | not yet |
 | 300 min | 2026-12-12 16:42 UTC | 2026-12-24 04:22 UTC | 275.7 h | not yet |
 | 480 min | 2026-12-12 16:42 UTC | 2026-12-14 23:22 UTC | 54.7 h | not yet |
+
+Checked again 2026-12-16 03:13 UTC, 82.5 hours after the first lock: none of the three had come back through the network. The guest's wallet had been closed the whole time. When it was opened the node closed the channel by force (03:14), the closing transaction was confirmed at 03:15, and at 08:25 UTC the channel's money was still in that transaction's cell on the chain, not yet in the guest's address.
 <!-- measured:end -->
 
 ## When a refund waits
