@@ -1,0 +1,92 @@
+[
+  {
+    "wave": 1,
+    "wallets_made": 11,
+    "registered": 11,
+    "awake_now": 11,
+    "peak_awake": 11,
+    "lsp_rss_mb_now": 97,
+    "lsp_rss_mb_peak": 97
+  },
+  {
+    "wave": 2,
+    "wallets_made": 22,
+    "registered": 22,
+    "awake_now": 22,
+    "peak_awake": 22,
+    "lsp_rss_mb_now": 96,
+    "lsp_rss_mb_peak": 114
+  },
+  {
+    "wave": 3,
+    "wallets_made": 33,
+    "registered": 33,
+    "awake_now": 33,
+    "peak_awake": 33,
+    "lsp_rss_mb_now": 101,
+    "lsp_rss_mb_peak": 116
+  },
+  {
+    "wave": 4,
+    "wallets_made": 44,
+    "registered": 44,
+    "awake_now": 44,
+    "peak_awake": 44,
+    "lsp_rss_mb_now": 113,
+    "lsp_rss_mb_peak": 121
+  },
+  {
+    "wave": 5,
+    "wallets_made": 55,
+    "registered": 55,
+    "awake_now": 55,
+    "peak_awake": 55,
+    "lsp_rss_mb_now": 126,
+    "lsp_rss_mb_peak": 127
+  },
+  {
+    "wave": 6,
+    "wallets_made": 66,
+    "registered": 66,
+    "awake_now": 66,
+    "peak_awake": 66,
+    "lsp_rss_mb_now": 131,
+    "lsp_rss_mb_peak": 131
+  },
+  {
+    "wave": 7,
+    "wallets_made": 77,
+    "registered": 77,
+    "awake_now": 77,
+    "peak_awake": 77,
+    "lsp_rss_mb_now": 127,
+    "lsp_rss_mb_peak": 138
+  },
+  {
+    "wave": 8,
+    "wallets_made": 88,
+    "registered": 88,
+    "awake_now": 88,
+    "peak_awake": 88,
+    "lsp_rss_mb_now": 135,
+    "lsp_rss_mb_peak": 156
+  },
+  {
+    "wave": 9,
+    "wallets_made": 99,
+    "registered": 99,
+    "awake_now": 99,
+    "peak_awake": 99,
+    "lsp_rss_mb_now": 140,
+    "lsp_rss_mb_peak": 162
+  },
+  {
+    "wave": 10,
+    "wallets_made": 110,
+    "registered": 110,
+    "awake_now": 110,
+    "peak_awake": 110,
+    "lsp_rss_mb_now": 159,
+    "lsp_rss_mb_peak": 168
+  }
+]

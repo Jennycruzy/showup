@@ -14,6 +14,7 @@ const judge = JSON.parse(readFileSync(join(root, "evidence", "judge-testnet.json
 const closed = JSON.parse(readFileSync(join(root, "evidence", "hostpayout-testnet.json"), "utf8"));
 const proof = JSON.parse(readFileSync(join(root, "evidence", "proof-50-testnet.json"), "utf8"));
 const cheat = JSON.parse(readFileSync(join(root, "evidence", "cheat-testnet.json"), "utf8"));
+const many = JSON.parse(readFileSync(join(root, "evidence", "many-wallets-devnet.json"), "utf8"));
 const off = JSON.parse(readFileSync(join(root, "evidence", "engine-off-testnet.json"), "utf8"));
 const day = (iso) => iso.replace("T", " ").replace(/:\d\dZ$/, " UTC");
 const hours = (a, b) => `${Math.round((Date.parse(b) - Date.parse(a)) / 360000) / 10} h`;
@@ -58,6 +59,8 @@ const lines = [
   "| Deposit number | Lock time |",
   "|---|---|",
   ...growth.test_network_by_deposit_number.map((r) => `| ${r.deposit} | ${secs(r.lock_ms)} |`),
+  "",
+  `On a local test network set to 320 resident wallets: ${many.at(-1).wallets_made} wallets made in ${many.length} waves of 11, each locking and releasing a deposit. All ${many.at(-1).awake_now} stayed awake at once, and the Fiber node used at most ${many.at(-1).lsp_rss_mb_peak} MB of memory (${many[0].lsp_rss_mb_peak} MB with the first 11).`,
   "",
   "A lock that nobody resolves does not come back sooner than about 2 days after it was made, because each network hop adds its own safety margin. Three deposits on the test network, asked to last 160, 300 and 480 minutes:",
   "",

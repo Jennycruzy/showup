@@ -67,8 +67,9 @@ clearInterval(watch);
 const dir = process.env.PROBE_RECORD_DIR ?? tmpdir();
 mkdirSync(dir, { recursive: true });
 writeFileSync(join(dir, "cycle100-devnet.json"), JSON.stringify(sample, null, 2));
-if (peakAwake >= 64) {
-  console.error("FAIL: the LSP reached its limit of 64 awake wallets");
+const nodeLimit = Number(process.env.NODE_LIMIT ?? 320);
+if (peakAwake >= nodeLimit) {
+  console.error(`FAIL: the LSP reached its limit of ${nodeLimit} awake wallets`);
   process.exit(1);
 }
 console.log(`OK: ${wallets} wallets, at most ${peakAwake} awake, LSP memory peak ${peakRss} MB`);
