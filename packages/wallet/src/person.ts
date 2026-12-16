@@ -118,6 +118,18 @@ export class Person {
     return person;
   }
 
+  /** How often a wallet nobody is using looks for something to sign. */
+  static readonly IDLE_POLL_MS = 5000;
+
+  /** Fast while the wallet is being used, slow while it waits. An open socket still wakes it at once. */
+  setPolling(fast: boolean): void {
+    const inner = this.client as unknown as { options?: { pollIntervalMs?: number; webSocketPollIntervalMs?: number }; schedule?(delay: number): void };
+    if (!inner.options) return;
+    inner.options.pollIntervalMs = fast ? WALLET_POLLING.pollIntervalMs : Person.IDLE_POLL_MS;
+    inner.options.webSocketPollIntervalMs = fast ? WALLET_POLLING.webSocketPollIntervalMs : Person.IDLE_POLL_MS;
+    if (fast) inner.schedule?.(0);
+  }
+
   /** Saves again whenever the library's state changes, so a crash loses at most a moment. */
   private watch(): void {
     const save = () => void this.save().catch((e) => console.error(`could not save ${this.name}:`, String(e)));

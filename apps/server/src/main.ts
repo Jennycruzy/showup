@@ -130,6 +130,8 @@ const makeWallet = (env: Parameters<typeof Person.create>[0], name: string, fund
   makingWallet = next.catch(() => undefined);
   return next;
 };
+/** A wallet kept in reserve looks rarely until it is handed over. */
+const quiet = (person: Person): Person => (person.setPolling(false), person);
 const personEnv = {
   net: { label: "CKB testnet", fiberLsp: net.fiberLsp, funding: net.funding },
   lspRpcUrl: config.LSP_RPC_URL,
@@ -258,6 +260,7 @@ const oursKeys = new OursDoorKeys(`${config.DATA_DIR}/ours-door-keys.json`);
 const PROOF_HOST = `proof-host${config.PROOF_SET}`;
 if (!store.host(PROOF_HOST)) engine.createHost({ id: PROOF_HOST, name: "Proof host", doorPub: oursKeys.make(PROOF_HOST), ours: true });
 const proofPayers: ProofPayer[] = [];
+const proofPersons: Person[] = [];
 const proofRunsFile = `${config.DATA_DIR}/evidence/proof-runs.json`;
 // Made in the background: the guest wallets that pay (the ones already made come back at once), and the host's receiving wallets
 // (a run of 50 needs seven, a scripted run of 300 needs thirty-eight). The two lines of work go side by side.
@@ -267,6 +270,8 @@ void (async () => {
     try {
       const name = `proof${config.PROOF_SET}-guest-${k}`;
       const person = Person.exists(personEnv, name) ? await Person.restore(personEnv, name) : await makeWallet(personEnv, name, 300n);
+      person.setPolling(false);
+      proofPersons.push(person);
       proofPayers.push({
         pay: async (invoice) => {
           try {
@@ -288,6 +293,14 @@ void (async () => {
   console.log(`proof guest wallets ready: ${proofPayers.length}`);
 })();
 setInterval(() => oursHosts.sweepIdle(), 15_000).unref();
+// The guest wallets wait quietly and look often only while a run is going.
+let proofPollingFast = false;
+setInterval(() => {
+  const running = proofRunner.busy();
+  if (running === proofPollingFast) return;
+  proofPollingFast = running;
+  for (const p of proofPersons) p.setPolling(running);
+}, 1000).unref();
 const proofHostWallets = config.PROOF_HOST_WALLETS ?? Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE);
 const badProofWallets = new Set<number>();
 void (async () => {
@@ -321,11 +334,11 @@ registerProofRunRoutes(app, proofRunner, { walletsReady: () => proofPayers.lengt
 // Judge wallets: kept ready so a judge can lock a deposit in seconds.
 const judgePool = new JudgePool({
   size: config.JUDGE_POOL_SIZE,
-  make: (name) => makeWallet(personEnv, name, 300n),
+  make: async (name) => quiet(await makeWallet(personEnv, name, 300n)),
   restore: async () => {
     const dir = personEnv.dir;
     const names = existsSync(dir) ? readdirSync(dir).filter((f) => /^judge-.*\.json$/.test(f)).map((f) => f.replace(/\.json$/, "")) : [];
-    return Promise.all(names.map((n) => Person.restore(personEnv, n)));
+    return Promise.all(names.map(async (n) => quiet(await Person.restore(personEnv, n))));
   },
   log: (t) => console.log(t),
 });

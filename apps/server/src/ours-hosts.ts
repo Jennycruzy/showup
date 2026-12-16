@@ -1,5 +1,5 @@
 import { FiberRpc } from "@showup/fiber";
-import { CKB, rpcCall, WALLET_POLLING } from "@showup/wallet";
+import { CKB, rpcCall } from "@showup/wallet";
 import type { Person } from "@showup/wallet/node";
 
 /** A host wallet that we run: the hosts labelled OURS and the test wallets handed to judges. */
@@ -21,8 +21,6 @@ export interface OursWallet {
   tenantId: string;
 }
 
-/** How often a wallet that nobody is using looks for something to sign. An open socket still wakes it at once. */
-const IDLE_POLL_MS = 5000;
 /** A wallet unused this long drops to the slow look. */
 export const IDLE_AFTER_MS = 45_000;
 
@@ -51,13 +49,7 @@ export function walletFromPerson(person: Person, lspRpcUrl: string): OursWallet 
     },
     rpc: () => new FiberRpc({ url: lspRpcUrl, token: person.token }),
     save: () => person.save(),
-    setPolling(fast) {
-      const options = (person.client as unknown as { options?: { pollIntervalMs?: number; webSocketPollIntervalMs?: number }; schedule?(delay: number): void });
-      if (!options.options) return;
-      options.options.pollIntervalMs = fast ? WALLET_POLLING.pollIntervalMs : IDLE_POLL_MS;
-      options.options.webSocketPollIntervalMs = fast ? WALLET_POLLING.webSocketPollIntervalMs : IDLE_POLL_MS;
-      if (fast) options.schedule?.(0);
-    },
+    setPolling: (fast) => person.setPolling(fast),
     tenantId: person.tenantId,
   };
 }
