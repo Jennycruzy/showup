@@ -8,7 +8,7 @@ import { MAX_PROOF, ProofRunner, summarize } from "./proof-run.js";
 
 const door = newSigningKey();
 
-function setup(payers = 3) {
+function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: string) => Promise<string>) {
   const net = new FakeNetwork();
   net.oursHosts.add("proof-host");
   const store = new Store(openDb(":memory:"));
@@ -21,8 +21,8 @@ function setup(payers = 3) {
     hostId: "proof-host",
     doorSecret: () => door.secretKey,
     makeInvoice: async (_h, hash) => {
-      net.make(hash);
-      return hash;
+      const made = wrap ? await wrap((h) => (net.make(h), h))(hash) : (net.make(hash), hash);
+      return made;
     },
     payers: Array.from({ length: payers }, (_, p) => ({
       pay: async (invoice) => {
@@ -118,5 +118,28 @@ describe("a scripted run of ours", () => {
     await finish(s.runner, run.id);
     s.stop();
     expect(summarize(s.runner.get(run.id)!)).toMatchObject({ lockedCount: 60, releasedCount: 30, claimedCount: 30 });
+  }, 20_000);
+
+  it("makes the invoices a dozen at a time and tries again when one fails", async () => {
+    let going = 0;
+    let most = 0;
+    let failed = 0;
+    const s = setup(3, (make) => async (hash) => {
+      going++;
+      most = Math.max(most, going);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      going--;
+      if (failed < 3) {
+        failed++;
+        throw new Error("fetch failed");
+      }
+      return make(hash);
+    });
+    const run = s.runner.start(30, { admin: true });
+    await finish(s.runner, run.id);
+    s.stop();
+    expect(most).toBeLessThanOrEqual(12);
+    expect(failed).toBe(3);
+    expect(summarize(s.runner.get(run.id)!)).toMatchObject({ lockedCount: 30 });
   }, 20_000);
 });

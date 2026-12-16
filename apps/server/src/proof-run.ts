@@ -116,14 +116,27 @@ export class ProofRunner {
 
     // Every invoice is made first, so the payments start together.
     run.stage = "locking";
-    const invoices = await Promise.all(
-      run.rows.map(async (row) => {
+    const invoices: string[] = new Array(run.rows.length);
+    let nextRow = 0;
+    const makers = Array.from({ length: Math.min(run.rows.length, 12) }, async () => {
+      for (let i = nextRow++; i < run.rows.length; i = nextRow++) {
+        const row = run.rows[i]!;
         const prep = engine.prepareLock(row.rsvp);
-        const invoice = await this.d.makeInvoice(hostId, prep.hash, prep.amount, prep.finalExpiryDeltaMs);
+        let invoice = "";
+        for (let tries = 0; ; tries++) {
+          try {
+            invoice = await this.d.makeInvoice(hostId, prep.hash, prep.amount, prep.finalExpiryDeltaMs);
+            break;
+          } catch (error) {
+            if (tries >= 4) throw error;
+            await new Promise((resolve) => setTimeout(resolve, 500 * (tries + 1)));
+          }
+        }
         engine.attachInvoice(row.rsvp, invoice, prep.finalExpiryDeltaMs);
-        return invoice;
-      }),
-    );
+        invoices[i] = invoice;
+      }
+    });
+    await Promise.all(makers);
 
     // All deposits are paid at once, spread over our guest wallets.
     const paying = this.now();
