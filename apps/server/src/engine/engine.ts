@@ -70,6 +70,9 @@ const times = (e: EventRow): EventTimes => ({ start: e.start, graceMin: e.grace_
 const HOLDS_NO_SPOT: RsvpState[] = ["expired_unlocked", "released_cancel"];
 export const holdsSpot = (s: RsvpState): boolean => !HOLDS_NO_SPOT.includes(s);
 
+const ASK_AGAIN_FIRST_MS = 10_000;
+const ASK_AGAIN_MAX_MS = 5 * 60_000;
+
 export class Engine {
   private readonly now: () => number;
   private readonly newId: () => string;
@@ -271,6 +274,8 @@ export class Engine {
   private readonly following = new Set<string>();
   /** Deposits the keeper is working on right now. */
   private readonly keeping = new Set<string>();
+  /** A decided deposit that its host's wallet has not taken yet is asked about again later each time, not on every pass. */
+  private readonly askAgain = new Map<string, { at: number; tries: number }>();
 
   /** Asks again soon, in the background, until the nodes confirm or the time is up; the keeper carries on after that. */
   private followUp(rsvpId: string, actor: string, reason: string): void {
@@ -447,8 +452,14 @@ export class Engine {
   private async keepOne(r: RsvpRow, now: number, out: { claimed: number; released: number; expired: number; alerts: number }): Promise<void> {
     const ev = this.mustEvent(r.event);
     if (r.pending_to) {
+      const later = this.askAgain.get(r.id);
+      if (later && now < later.at) return;
       const res = await this.carryOut(r.id, "keeper").catch(() => "waiting_for_host" as const);
-      if (res === "waiting_for_host") out.alerts += this.waitingAlerts(this.store.rsvp(r.id)!, now);
+      if (res === "waiting_for_host") {
+        const tries = (later?.tries ?? 0) + 1;
+        this.askAgain.set(r.id, { at: now + Math.min(ASK_AGAIN_MAX_MS, ASK_AGAIN_FIRST_MS * 2 ** Math.min(tries, 10)), tries });
+        out.alerts += this.waitingAlerts(this.store.rsvp(r.id)!, now);
+      } else this.askAgain.delete(r.id);
       return;
     }
     const action = keeperAction({ graceHasEnded: graceEnded(r.state, times(ev), now).kind === "claim", deadline: r.deadline ?? Number.MAX_SAFE_INTEGER, now });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { HOUR, MINUTE, makeArrivedMark, makeDoorPass, newSigningKey, verifyNotice, type Notice } from "@showup/engine";
 import { openDb } from "./db.js";
 import { Engine } from "./engine.js";
@@ -370,6 +370,27 @@ describe("the host's wallet is closed", () => {
     }
     const kinds = s.store.openAlerts().filter((a) => a.kind === "waiting_for_host");
     expect(kinds).toHaveLength(3);
+  });
+
+  it("asks again about a waiting deposit later each time, not on every pass", async () => {
+    const { s, r } = await waitingRelease();
+    s.clock.now = START - 24 * HOUR - 1;
+    await s.engine.guestCancel(r.id);
+    await s.engine.tick();
+    const asked = vi.spyOn(s.engine, "carryOut");
+    for (let i = 0; i < 5; i++) {
+      s.clock.now += 1000;
+      await s.engine.tick();
+    }
+    expect(asked).not.toHaveBeenCalled();
+    s.clock.now += 6 * 60_000;
+    await s.engine.tick();
+    expect(asked).toHaveBeenCalledTimes(1);
+    s.clock.now += 6 * 60_000;
+    s.net.hostOnline = true;
+    s.net.hostCancels(r.hash);
+    await s.engine.tick();
+    expect(s.store.rsvp(r.id)?.state).toBe("released_cancel");
   });
 
   it("counts the refunds waiting on this host and how long the oldest has waited", async () => {
