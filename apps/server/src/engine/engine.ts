@@ -58,6 +58,8 @@ export interface EngineConfig {
   testAttack?: boolean;
   /** How long one keeper pass waits for its work before it goes on; slower work carries on in the background. */
   tickBudgetMs?: number;
+  /** Where a refusal from a host's wallet is written, once per deposit. */
+  log?: (line: string) => void;
   /** How long one keeper pass waits for the sharing of no-show money. */
   shareBudgetMs?: number;
   /** Called once for every deposit that reaches a decided state, for the evidence file. */
@@ -71,7 +73,7 @@ const HOLDS_NO_SPOT: RsvpState[] = ["expired_unlocked", "released_cancel"];
 export const holdsSpot = (s: RsvpState): boolean => !HOLDS_NO_SPOT.includes(s);
 
 const ASK_AGAIN_FIRST_MS = 10_000;
-const ASK_AGAIN_MAX_MS = 5 * 60_000;
+const ASK_AGAIN_MAX_MS = 15 * 60_000;
 
 export class Engine {
   private readonly now: () => number;
@@ -337,7 +339,10 @@ export class Engine {
     }
     this.store.addTask(ev.host, r.id, "settle", this.now());
     const secret = openSecret(r.secret_enc, r.hash, this.cfg.sealKey);
-    const handled = await this.ports.settleForHost(ev.host, r.hash, secret).catch(() => false);
+    const handled = await this.ports.settleForHost(ev.host, r.hash, secret).catch((e) => {
+      if (!this.askAgain.has(r.id)) this.cfg.log?.(`deposit ${r.id}: the host's wallet did not settle it: ${String(e instanceof Error ? e.message : e).slice(0, 160)}`);
+      return false;
+    });
     if (handled && (await this.ports.invoiceState(r.hash)).status === "Paid") {
       this.finalize(r, to, actor, why, { paid: true });
       this.store.finishTask(r.id, "settle", this.now());

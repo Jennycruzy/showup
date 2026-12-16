@@ -182,6 +182,7 @@ const engine = new Engine(store, ports, {
   sealKey: config.ENGINE_SECRET_KEY,
   signKey: config.ENGINE_SIGN_KEY,
   testAttack: config.ATTACK_TEST === "1",
+  log: (line) => console.log(line),
   onFinal: (rsvp, log, pendingSince) => writeEvidence(`${config.DATA_DIR}/evidence/runs.jsonl`, evidenceRow(rsvp, log, pendingSince)),
 });
 if (config.ATTACK_TEST === "1") console.warn("ATTACK_TEST is on: released deposits of ours are settled to the host anyway. This is for the cheat-check test only.");
