@@ -107,6 +107,8 @@ A judge takes one of the ready test wallets in a phone-sized browser: 5.7 s from
 
 A released deposit that was settled anyway (switch on the test server only): the guest's wallet said so 3.8 s after it was opened, the proof was published, and the host's page counted it (0 before, 1 after).
 
+The same check on a local network, with our own server process started against it and a phone-sized browser as the guest: the wallet said so 0.8 s after it was opened, the proof was published, and the host's page counted it (0 before, 1 after).
+
 A lock on the test network, one guest wallet and a host wallet, by how many deposits the host wallet has already held:
 
 | Deposit number | Lock time |

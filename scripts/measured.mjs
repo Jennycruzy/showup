@@ -14,6 +14,7 @@ const judge = JSON.parse(readFileSync(join(root, "evidence", "judge-testnet.json
 const closed = JSON.parse(readFileSync(join(root, "evidence", "hostpayout-testnet.json"), "utf8"));
 const proof = JSON.parse(readFileSync(join(root, "evidence", "proof-50-testnet.json"), "utf8"));
 const cheat = JSON.parse(readFileSync(join(root, "evidence", "cheat-testnet.json"), "utf8"));
+const cheatLocal = JSON.parse(readFileSync(join(root, "evidence", "cheat-devnet.json"), "utf8"));
 const many = JSON.parse(readFileSync(join(root, "evidence", "many-wallets-devnet.json"), "utf8"));
 const off = JSON.parse(readFileSync(join(root, "evidence", "engine-off-testnet.json"), "utf8"));
 const again = JSON.parse(readFileSync(join(root, "evidence", "proof-50-again-testnet.json"), "utf8"));
@@ -57,6 +58,8 @@ const lines = [
   `A judge takes one of the ready test wallets in a phone-sized browser: ${secs(judge.seconds_from_taking_the_wallet_to_locked * 1000)} from the tap to "Locked, not spent". Then ${secs(judge.seconds_from_pin_on_the_door_link_to_money_back * 1000)} from entering the PIN on the door link to the money back.`,
   "",
   `A released deposit that was settled anyway (switch on the test server only): the guest's wallet said so ${secs(cheat.seconds_from_opening_the_wallet_to_the_warning * 1000)} after it was opened, the proof was published, and the host's page counted it (${cheat.host_page_taken_after_release_before} before, ${cheat.host_page_taken_after_release_after} after).`,
+  "",
+  `The same check on a local network, with our own server process started against it and a phone-sized browser as the guest: the wallet said so ${secs(cheatLocal.seconds_from_opening_the_wallet_to_the_warning * 1000)} after it was opened, the proof was published, and the host's page counted it (${cheatLocal.host_page_taken_after_release_before} before, ${cheatLocal.host_page_taken_after_release_after} after).`,
   "",
   "A lock on the test network, one guest wallet and a host wallet, by how many deposits the host wallet has already held:",
   "",
