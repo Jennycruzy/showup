@@ -121,6 +121,10 @@ export class MemoryStorage {
     async get(key) {
         return clone((this.records.get(key) ?? null));
     }
+    /** The stored record itself, not a copy. For checks that only read it. */
+    peek(key) {
+        return this.records.get(key) ?? null;
+    }
     async list(prefix) {
         return [...this.records]
             .filter(([k]) => k.startsWith(prefix))

@@ -203,7 +203,9 @@ export class FiberLspClient {
         return r;
     }
     async save(r) {
-        const previous = await this.options.storage.get(recordKey(this.tenantId));
+        const storage = this.options.storage;
+        // Reading a copy of the whole record on every save makes a wallet slower with every payment it has made.
+        const previous = typeof storage.peek === 'function' ? storage.peek(recordKey(this.tenantId)) : await storage.get(recordKey(this.tenantId));
         check(previous?.revision === r.revision, 'CONFLICT', 'Tenant state changed');
         r.revision++;
         r.info.updatedAt = this.now();
