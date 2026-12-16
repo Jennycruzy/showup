@@ -97,6 +97,19 @@ describe("wallets we run", () => {
 });
 
 describe("wallets nobody is using", () => {
+  it("keep the quick look while an invoice of theirs waits for a guest to pay", async () => {
+    const log: string[] = [];
+    const hosts = new OursHosts(async () => fakeWallet(log), () => true);
+    await hosts.makeInvoice("ours", "0x1", 10, 1000);
+    const late = Date.now() + IDLE_AFTER_MS + 5000;
+    hosts.sweepIdle(late, new Set(["ours"]));
+    expect(log).toEqual(["invoice:0x1"]);
+    hosts.sweepIdle(late, new Set());
+    expect(log).toEqual(["invoice:0x1", "slow"]);
+    hosts.sweepIdle(late, new Set(["ours"]));
+    expect(log).toEqual(["invoice:0x1", "slow", "fast"]);
+  });
+
   it("look for work slowly after a quiet spell, and quickly again as soon as they are used", async () => {
     const log: string[] = [];
     const hosts = new OursHosts(async () => fakeWallet(log), () => true);

@@ -26,7 +26,7 @@ import { registerRecordRoutes } from "./record-routes.js";
 import { publishRoot } from "@showup/record";
 import { JudgePool } from "./judge-pool.js";
 import { registerJudgeRoutes } from "./judge-routes.js";
-import { OursHosts, walletFromPerson } from "./ours-hosts.js";
+import { OursHosts, walletFromPerson, walletKey } from "./ours-hosts.js";
 import { OursDoorKeys, registerJudgeEvents, registerOursAdmin } from "./ours-admin.js";
 import { readConfig } from "./config.js";
 import { Faucet } from "./faucet.js";
@@ -298,7 +298,7 @@ void (async () => {
   }
   console.log(`proof guest wallets ready: ${proofPayers.length}`);
 })();
-setInterval(() => oursHosts.sweepIdle(), 15_000).unref();
+setInterval(() => oursHosts.sweepIdle(Date.now(), new Set(store.walletsWaitingForPayment().map((w) => walletKey(w.host, w.idx)))), 15_000).unref();
 // The guest wallets wait quietly and look often only while a run is going.
 let proofPollingFast = false;
 let proofTicks = 0;

@@ -93,8 +93,13 @@ export class OursHosts {
   }
 
   /** Puts wallets nobody has used for a while on the slow look. Called now and then. */
-  sweepIdle(now = Date.now()): void {
+  sweepIdle(now = Date.now(), waiting: ReadonlySet<string> = new Set()): void {
     for (const [key, wallet] of this.ready) {
+      // A wallet whose invoice is waiting for a guest to pay keeps looking quickly: the guest's payment needs its signature.
+      if (waiting.has(key)) {
+        if (this.slow.delete(key)) wallet.setPolling?.(true);
+        continue;
+      }
       if (now - (this.lastUsed.get(key) ?? 0) < IDLE_AFTER_MS) continue;
       this.slow.add(key);
       // Asked again each time: a wallet whose socket has dropped goes back to the fast look.

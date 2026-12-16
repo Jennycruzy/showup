@@ -211,6 +211,11 @@ export class Store {
   }
 
   /** The receiving wallet that holds this deposit's invoice, or, for a payout invoice, the wallet that pays it. */
+  /** The receiving wallets that have an invoice out which nobody has paid yet, as "host" or "host#number" (the wallet's name in the host table). */
+  walletsWaitingForPayment(): { host: string; idx: number }[] {
+    return this.db.prepare("select distinct e.host as host, coalesce(r.recv, 0) as idx from rsvps r join events e on e.id = r.event where r.state in ('booked','waiting_lock') and r.invoice is not null").all() as unknown as { host: string; idx: number }[];
+  }
+
   receivingWalletOf(hash: string): number {
     const r = this.db.prepare("select recv from rsvps where hash = ?").get(hash) as unknown as { recv: number | null } | undefined;
     if (r) return r.recv ?? 0;
