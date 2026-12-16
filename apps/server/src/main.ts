@@ -26,7 +26,7 @@ import { registerRecordRoutes } from "./record-routes.js";
 import { publishRoot } from "@showup/record";
 import { JudgePool } from "./judge-pool.js";
 import { registerJudgeRoutes } from "./judge-routes.js";
-import { OursHosts, walletFromPerson, walletKey } from "./ours-hosts.js";
+import { OursHosts, walletFromPerson } from "./ours-hosts.js";
 import { OursDoorKeys, registerJudgeEvents, registerOursAdmin } from "./ours-admin.js";
 import { readConfig } from "./config.js";
 import { Faucet } from "./faucet.js";
@@ -298,7 +298,7 @@ void (async () => {
   }
   console.log(`proof guest wallets ready: ${proofPayers.length}`);
 })();
-setInterval(() => oursHosts.sweepIdle(Date.now(), new Set(store.walletsWaitingForPayment().map((w) => walletKey(w.host, w.idx)))), 15_000).unref();
+setInterval(() => oursHosts.sweepIdle(), 15_000).unref();
 // The guest wallets wait quietly and look often only while a run is going.
 let proofPollingFast = false;
 let proofTicks = 0;
@@ -346,7 +346,8 @@ const judgePool = new JudgePool({
   restore: async () => {
     const dir = personEnv.dir;
     const names = existsSync(dir) ? readdirSync(dir).filter((f) => /^judge-.*\.json$/.test(f)).map((f) => f.replace(/\.json$/, "")) : [];
-    return Promise.all(names.map(async (n) => quiet(await Person.restore(personEnv, n))));
+    // Only as many as the pool keeps: each open wallet holds one of the network service's 100 live sockets.
+    return Promise.all(names.slice(0, config.JUDGE_POOL_SIZE).map(async (n) => quiet(await Person.restore(personEnv, n))));
   },
   log: (t) => console.log(t),
 });

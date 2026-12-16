@@ -27,16 +27,6 @@ describe("allowed moves", () => {
 });
 
 describe("store", () => {
-  it("names the receiving wallets that have an invoice out nobody has paid yet", () => {
-    const store = fresh();
-    expect(store.walletsWaitingForPayment()).toEqual([]);
-    store.setInvoice("r1", "inv", 1000);
-    store.setReceivingWallet("0x01", 3);
-    expect(store.walletsWaitingForPayment()).toEqual([{ host: "h1", idx: 3 }]);
-    store.move("r1", "locked", "t", "paid", NOW);
-    expect(store.walletsWaitingForPayment()).toEqual([]);
-  });
-
   it("keeps a host, an event and an RSVP", () => {
     const s = fresh();
     expect(s.host("h1")?.name).toBe("Tunde");

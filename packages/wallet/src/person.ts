@@ -161,8 +161,13 @@ export class Person {
       if (line !== lastLine || Date.now() - lastAt > 60_000) console.error(line);
       lastLine = line;
       lastAt = Date.now();
-      // Only a network error passes by itself; a refusal of the wallet's own state stays as it is.
-      if (retry || e.code !== "NETWORK") return;
+      // Only a network error passes by itself. A refusal of the wallet's own state stays as it is, so the wallet is closed:
+      // it would only hold one of the network service's 100 live sockets that a working wallet could use.
+      if (e.code !== "NETWORK") {
+        void this.client.cleanup().catch(() => undefined);
+        return;
+      }
+      if (retry) return;
       retry = setTimeout(() => {
         retry = undefined;
         void this.client.listChannels().catch(() => undefined);
