@@ -1,0 +1,11 @@
+{
+  "label": "OURS",
+  "event made": 0,
+  "locked, not spent": 174.4,
+  "seconds_from_opening_the_wallet_to_the_warning": 0.8,
+  "the wallet says the deposit was taken after release": 176,
+  "proof published": 176.2,
+  "host_page_taken_after_release_before": 0,
+  "host_page_taken_after_release_after": 1,
+  "proof_for_this_event": true
+}
