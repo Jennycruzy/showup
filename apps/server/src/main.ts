@@ -277,6 +277,7 @@ void (async () => {
   }
   console.log(`proof guest wallets ready: ${proofPayers.length}`);
 })();
+setInterval(() => oursHosts.sweepIdle(), 15_000).unref();
 const proofHostWallets = config.PROOF_HOST_WALLETS ?? Math.ceil(config.PROOF_MAX_ADMIN / config.RECEIVING_WALLET_SIZE);
 const badProofWallets = new Set<number>();
 void (async () => {

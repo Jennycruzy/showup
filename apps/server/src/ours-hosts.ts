@@ -1,5 +1,5 @@
 import { FiberRpc } from "@showup/fiber";
-import { CKB, rpcCall } from "@showup/wallet";
+import { CKB, rpcCall, WALLET_POLLING } from "@showup/wallet";
 import type { Person } from "@showup/wallet/node";
 
 /** A host wallet that we run: the hosts labelled OURS and the test wallets handed to judges. */
@@ -15,9 +15,16 @@ export interface OursWallet {
   /** Writes the wallet's state to disk now. A wallet that is stopped before its last change is written comes back behind the network service and can no longer sign. */
   save(): Promise<void>;
   rpc(): FiberRpc;
+  /** Fast: look for something to sign every second. Not fast: every five seconds, while nobody is using the wallet. */
+  setPolling?(fast: boolean): void;
   /** The wallet's tenant at the network service. */
   tenantId: string;
 }
+
+/** How often a wallet that nobody is using looks for something to sign. An open socket still wakes it at once. */
+const IDLE_POLL_MS = 5000;
+/** A wallet unused this long drops to the slow look. */
+export const IDLE_AFTER_MS = 45_000;
 
 export function walletFromPerson(person: Person, lspRpcUrl: string): OursWallet {
   return {
@@ -44,6 +51,13 @@ export function walletFromPerson(person: Person, lspRpcUrl: string): OursWallet 
     },
     rpc: () => new FiberRpc({ url: lspRpcUrl, token: person.token }),
     save: () => person.save(),
+    setPolling(fast) {
+      const options = (person.client as unknown as { options?: { pollIntervalMs?: number; webSocketPollIntervalMs?: number }; schedule?(delay: number): void });
+      if (!options.options) return;
+      options.options.pollIntervalMs = fast ? WALLET_POLLING.pollIntervalMs : IDLE_POLL_MS;
+      options.options.webSocketPollIntervalMs = fast ? WALLET_POLLING.webSocketPollIntervalMs : IDLE_POLL_MS;
+      if (fast) options.schedule?.(0);
+    },
     tenantId: person.tenantId,
   };
 }
@@ -67,6 +81,9 @@ export class OursHosts {
     private readonly receivingWalletOf: (hash: string) => number = () => 0,
   ) {}
 
+  private readonly lastUsed = new Map<string, number>();
+  private readonly slow = new Set<string>();
+
   wallet(hostId: string, idx = 0): Promise<OursWallet> {
     if (!this.isOurs(hostId)) return Promise.reject(new Error("this host's wallet is not one we run"));
     const key = walletKey(hostId, idx);
@@ -76,7 +93,20 @@ export class OursHosts {
       this.wallets.set(key, w);
       w.then((opened) => this.ready.set(key, opened), () => this.wallets.delete(key));
     }
-    return w;
+    return w.then((opened) => {
+      this.lastUsed.set(key, Date.now());
+      if (this.slow.delete(key)) opened.setPolling?.(true);
+      return opened;
+    });
+  }
+
+  /** Puts wallets nobody has used for a while on the slow look. Called now and then. */
+  sweepIdle(now = Date.now()): void {
+    for (const [key, wallet] of this.ready) {
+      if (this.slow.has(key) || now - (this.lastUsed.get(key) ?? 0) < IDLE_AFTER_MS) continue;
+      this.slow.add(key);
+      wallet.setPolling?.(false);
+    }
   }
 
   async makeInvoice(hostId: string, hash: string, amountCkb: number, finalDeltaMs: number, idx = 0): Promise<string> {

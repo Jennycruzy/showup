@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FiberRpc } from "@showup/fiber";
-import { OursHosts, type OursWallet } from "./ours-hosts.js";
+import { IDLE_AFTER_MS, OursHosts, type OursWallet } from "./ours-hosts.js";
 
 function fakeWallet(log: string[]): OursWallet {
   return {
@@ -11,6 +11,7 @@ function fakeWallet(log: string[]): OursWallet {
     save: async () => void log.push("save"),
     pay: async (invoice) => void log.push(`pay:${invoice}`),
     delivered: async () => true,
+    setPolling: (fast) => void log.push(fast ? "fast" : "slow"),
     tenantId: "tenant-1",
   };
 }
@@ -92,5 +93,20 @@ describe("wallets we run", () => {
     await expect(hosts.wallet("ours")).rejects.toThrow(/node down/);
     await new Promise((r) => setTimeout(r, 5));
     expect(await hosts.makeInvoice("ours", "0x3", 1, 1)).toBe("inv-0x3");
+  });
+});
+
+describe("wallets nobody is using", () => {
+  it("look for work slowly after a quiet spell, and quickly again as soon as they are used", async () => {
+    const log: string[] = [];
+    const hosts = new OursHosts(async () => fakeWallet(log), () => true);
+    await hosts.makeInvoice("ours", "0x1", 10, 1000);
+    hosts.sweepIdle(Date.now() + IDLE_AFTER_MS - 5000);
+    expect(log).toEqual(["invoice:0x1"]);
+    hosts.sweepIdle(Date.now() + IDLE_AFTER_MS + 5000);
+    hosts.sweepIdle(Date.now() + IDLE_AFTER_MS + 9000);
+    expect(log).toEqual(["invoice:0x1", "slow"]);
+    await hosts.settle("ours", "0x1", "0xs");
+    expect(log).toEqual(["invoice:0x1", "slow", "fast", "settle:0x1"]);
   });
 });
