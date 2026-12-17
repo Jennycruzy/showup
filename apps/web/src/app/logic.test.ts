@@ -11,6 +11,7 @@ describe("addresses", () => {
     expect(parseRoute("/app/host/ev-1/door")).toEqual({ page: "door", event: "ev-1" });
     expect(parseRoute("/h/host-1/record")).toEqual({ page: "record", host: "host-1" });
     expect(parseRoute("/real")).toEqual({ page: "real" });
+    expect(parseRoute("/lightning")).toEqual({ page: "lightning" });
     expect(parseRoute("/proof")).toEqual({ page: "proof" });
     expect(parseRoute("/app/wallet")).toEqual({ page: "wallet" });
     expect(parseRoute("/try")).toEqual({ page: "try" });

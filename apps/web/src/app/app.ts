@@ -4,6 +4,7 @@ import { addStamps, keepStamp, myStamps, recordSummary, tagFor } from "./showrec
 import { renderHost } from "./host.js";
 import { proofPage } from "./proof.js";
 import { realPage } from "./real.js";
+import { lightningPage } from "./lightning.js";
 import { walletPage } from "./walletpage.js";
 import { recordPage } from "./record.js";
 import { currentGeneration, esc, lap, failure, go, header, needWallet, nextGeneration, root, setRenderer, show, sleep, store, wallets } from "./shell.js";
@@ -437,6 +438,7 @@ async function render() {
     else if (route.page === "record") await recordPage(route.host);
     else if (route.page === "proof") await proofPage();
     else if (route.page === "real") await realPage();
+    else if (route.page === "lightning") await lightningPage();
     else if (route.page === "wallet") await walletPage();
     else show(`${header()}<h1>SHOWUP</h1><p>RSVP deposits on Fiber. Open an event link to hold a spot.</p>`);
   } catch (error) {

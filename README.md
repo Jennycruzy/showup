@@ -132,6 +132,10 @@ A lock that nobody resolves does not come back sooner than about 2 days after it
 | 480 min | 2026-12-12 16:42 UTC | 2026-12-14 23:22 UTC | 54.7 h | not yet |
 
 Checked again 2026-12-16 03:13 UTC, 82.5 hours after the first lock: none of the three had come back through the network. The guest's wallet had been closed the whole time. When it was opened the node closed the channel by force (03:14), the closing transaction was confirmed at 03:15, and at 08:25 UTC the channel's money was still in that transaction's cell on the chain, not yet in the guest's address.
+
+Lightning test lane (private regtest Bitcoin network and a local CKB network; Fiber's cross-chain hub in between), 3 runs, 3 passed: a guest with only a Lightning wallet locked each 10000-sat deposit in 0.4 s (middle of 6). Released at the door, the Lightning payment failed back to the guest 0.3 s after the cancel, with no manual step at the hub. A no-show was claimed in 0.3 s. Each time the guest paid only the no-show: 10130 sats, of which 130 sats was the hub's fee.
+
+Filling a new event from a public Luma page: 12 of 12 real event pages read (title, start and place), 12 with a place.
 <!-- measured:end -->
 
 ## When a refund waits

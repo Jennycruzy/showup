@@ -10,6 +10,7 @@ export type Route =
   | { page: "wallet" }
   | { page: "proof" }
   | { page: "real" }
+  | { page: "lightning" }
   | { page: "record"; host: string }
   | { page: "hostnew" }
   | { page: "hostevent"; event: string }
@@ -21,6 +22,7 @@ export function parseRoute(path: string): Route {
   if (parts[0] === "try" || (parts[0] === "app" && parts[1] === "try")) return { page: "try" };
   if (parts[0] === "proof") return { page: "proof" };
   if (parts[0] === "real") return { page: "real" };
+  if (parts[0] === "lightning") return { page: "lightning" };
   if (parts[0] === "h" && parts[1] && parts[2] === "record") return { page: "record", host: parts[1] };
   if (parts[0] === "e" && parts[1]) return { page: "event", event: parts[1] };
   if (parts[0] === "app" && parts[1] === "lock" && parts[2]) return { page: "lock", rsvp: parts[2] };
