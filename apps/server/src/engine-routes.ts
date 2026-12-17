@@ -52,6 +52,7 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
       label: r.label,
       state: r.state,
       hash: r.hash,
+      amount: r.amount ?? ev.deposit,
       waitlistPos: r.waitlist_pos,
       decision: r.pending_to,
       refundWaiting: waitingOnHost && r.pending_to!.startsWith("released"),
@@ -93,12 +94,12 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
     const { host } = req.params as { host: string };
     if (!hostGuard(req, reply, host)) return reply;
     const body = z
-      .object({ id: id.optional(), title: z.string().min(1).max(120), place: z.string().max(200).default(""), start: z.number().int(), spots: z.number().int().min(1).max(500), deposit: z.number().int().min(1), graceMin: z.number().int().min(0).max(240), freeCancelH: z.number().int().min(0).max(240), lockWindowH: z.number().int().min(1).max(144).default(24), lockCloseMin: z.number().int().min(1).max(240).optional(), doorOpenMin: z.number().int().min(0).max(180).optional(), noShowTo: z.enum(["came", "me", "half"]).optional() })
+      .object({ id: id.optional(), title: z.string().min(1).max(120), place: z.string().max(200).default(""), start: z.number().int(), spots: z.number().int().min(1).max(500), deposit: z.number().int().min(1), graceMin: z.number().int().min(0).max(240), freeCancelH: z.number().int().min(0).max(240), lockWindowH: z.number().int().min(1).max(144).default(24), lockCloseMin: z.number().int().min(1).max(240).optional(), doorOpenMin: z.number().int().min(0).max(180).optional(), noShowTo: z.enum(["came", "me", "half"]).optional(), trusted: z.enum(["off", "half"]).optional() })
       .safeParse(req.body);
     if (!body.success) return fail(reply, new EngineError("BAD_REQUEST"));
     const h = engine.store.host(host)!;
     try {
-      const ev = engine.createEvent({ id: body.data.id, host, title: body.data.title, place: body.data.place, start: body.data.start, spots: body.data.spots, deposit: body.data.deposit, grace_min: body.data.graceMin, free_cancel_h: body.data.freeCancelH, lock_window_h: body.data.lockWindowH, lock_close_min: body.data.lockCloseMin, door_open_min: body.data.doorOpenMin, noshow_to: body.data.noShowTo, label: h.ours ? "OURS" : "PUBLIC" });
+      const ev = engine.createEvent({ id: body.data.id, host, title: body.data.title, place: body.data.place, start: body.data.start, spots: body.data.spots, deposit: body.data.deposit, grace_min: body.data.graceMin, free_cancel_h: body.data.freeCancelH, lock_window_h: body.data.lockWindowH, lock_close_min: body.data.lockCloseMin, door_open_min: body.data.doorOpenMin, noshow_to: body.data.noShowTo, trusted: body.data.trusted, label: h.ours ? "OURS" : "PUBLIC" });
       return { id: ev.id, label: ev.label };
     } catch (e) {
       return fail(reply, e);
@@ -125,6 +126,7 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
       status: ev.status,
       label: ev.label,
       noShowTo: engine.payouts.noShowTo(ev.id),
+      trusted: ev.trusted ?? "off",
       rule: RULE_TEXT,
       host: { id: host.id, name: host.name, refundsWaiting: engine.waitingOnHost(host.id) },
       network: "CKB testnet",
@@ -206,10 +208,10 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
   // ---- guests
   app.post("/api/events/:event/rsvp", async (req, reply) => {
     const { event } = req.params as { event: string };
-    const body = z.object({ guestRef: id, label: z.enum(["OURS", "JUDGE", "PUBLIC"]).default("PUBLIC") }).safeParse(req.body);
+    const body = z.object({ guestRef: id, label: z.enum(["OURS", "JUDGE", "PUBLIC"]).default("PUBLIC"), tag: z.string().regex(/^[0-9a-f]{64}$/).optional() }).safeParse(req.body);
     if (!body.success) return fail(reply, new EngineError("BAD_REQUEST"));
     try {
-      return view(engine.book(event, body.data.guestRef, body.data.label));
+      return view(engine.book(event, body.data.guestRef, body.data.label, body.data.tag));
     } catch (e) {
       return fail(reply, e);
     }
@@ -352,7 +354,7 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
       const r = engine.store.rsvp(t.rsvp)!;
       const ev = engine.store.event(r.event)!;
       const base = { rsvp: t.rsvp, kind: t.kind, hash: r.hash, since: t.created };
-      if (t.kind === "invoice") return { ...base, amount: ev.deposit, finalExpiryDeltaMs: engine.prepareLockSafe(r.id)?.finalExpiryDeltaMs ?? null };
+      if (t.kind === "invoice") return { ...base, amount: r.amount ?? ev.deposit, finalExpiryDeltaMs: engine.prepareLockSafe(r.id)?.finalExpiryDeltaMs ?? null };
       if (t.kind === "settle") return { ...base, secret: engine.secretForSettling(t.rsvp) };
       return base;
     });

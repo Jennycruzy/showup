@@ -19,10 +19,11 @@ export function dayRows(store: Store, hostId: string, day: string): DayRow[] {
   const [from, to] = dayBounds(day);
   const logs = store.db
     .prepare(
-      "select r.hash as hash, l.to_state as to_state, l.reason as reason, l.at as at from events_log l join rsvps r on r.id = l.rsvp join events e on e.id = r.event where e.host = ? and (l.to_state like 'released%' or l.to_state like 'claimed%') and l.at >= ? and l.at < ? order by l.at",
+      "select r.hash as hash, r.tag as tag, r.came as came, l.to_state as to_state, l.reason as reason, l.at as at from events_log l join rsvps r on r.id = l.rsvp join events e on e.id = r.event where e.host = ? and (l.to_state like 'released%' or l.to_state like 'claimed%') and l.at >= ? and l.at < ? order by l.at",
     )
-    .all(hostId, from, to) as unknown as { hash: string; to_state: string; reason: string; at: number }[];
+    .all(hostId, from, to) as unknown as { hash: string; tag: string | null; came: number; to_state: string; reason: string; at: number }[];
   return logs.map((l) => ({
+    ...(l.tag && l.came && !l.to_state.startsWith("claimed") ? { tag: l.tag } : {}),
     booking: l.hash,
     outcome: (l.to_state.startsWith("claimed") ? "claimed" : l.reason === "waived by the host" ? "waived" : "released") as Outcome,
     at: Math.floor(l.at / 1000),

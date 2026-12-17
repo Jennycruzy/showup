@@ -29,6 +29,7 @@ import { registerJudgeRoutes } from "./judge-routes.js";
 import { OursHosts, walletFromPerson } from "./ours-hosts.js";
 import { OursDoorKeys, registerJudgeEvents, registerOursAdmin } from "./ours-admin.js";
 import { readConfig } from "./config.js";
+import { ShowUpRecord, registerStampRoutes } from "./stamp-routes.js";
 import { Faucet } from "./faucet.js";
 
 const config = readConfig();
@@ -359,6 +360,8 @@ registerEngineRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY), Date.now,
   makeOursInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs, store.assignReceivingWallet(hostId, hash, config.RECEIVING_WALLET_SIZE)),
   sealKey: config.ENGINE_SECRET_KEY,
 });
+const showUpRecord = new ShowUpRecord(store, config.ENGINE_SIGN_KEY, { events: config.ESTABLISHED_EVENTS, guests: config.ESTABLISHED_GUESTS, days: config.ESTABLISHED_DAYS, hosts: config.RECORD_HOSTS });
+registerStampRoutes(app, showUpRecord, store, publicKeyOf(config.ENGINE_SIGN_KEY));
 registerOursAdmin(app, engine, { adminKey: config.ADMIN_KEY, keys: oursKeys, warm: (hostId) => void oursHosts.wallet(hostId).catch((e) => console.error(`host wallet for ${hostId} failed:`, String(e))) });
 registerJudgeEvents(app, engine, { keys: oursKeys, warm: (hostId) => void oursHosts.wallet(hostId).catch((e) => console.error(`host wallet for ${hostId} failed:`, String(e))) });
 

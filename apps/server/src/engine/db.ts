@@ -185,6 +185,9 @@ const ADDED: [table: string, column: string, definition: string][] = [
   ["rsvps", "recv", "integer"],
   ["hosts", "webhook_url", "text"],
   ["payouts", "recv", "integer not null default 0"],
+  ["rsvps", "tag", "text"],
+  ["rsvps", "amount", "integer"],
+  ["events", "trusted", "text not null default 'off'"],
 ];
 
 export function migrate(db: DatabaseSync): void {

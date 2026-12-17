@@ -6,3 +6,4 @@ export * from "./notices.js";
 export * from "./door.js";
 export * from "./payouts.js";
 export * from "./webhook.js";
+export * from "./stamps.js";

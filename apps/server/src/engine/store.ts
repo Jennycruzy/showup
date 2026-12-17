@@ -29,6 +29,8 @@ export interface EventRow {
   door_open_min: number;
   label: "OURS" | "JUDGE" | "PUBLIC";
   status: "active" | "cancelled";
+  /** "half": guests with a good show-up record lock half the deposit. */
+  trusted?: "off" | "half";
   created: number;
 }
 
@@ -52,6 +54,10 @@ export interface RsvpRow {
   came?: number;
   /** The receiving wallet of the host that holds this deposit (null: the first). */
   recv?: number | null;
+  /** Hidden event tag from the guest's wallet, for the show-up record. */
+  tag?: string | null;
+  /** The deposit for this guest when it differs from the event's (a good show-up record). */
+  amount?: number | null;
   created: number;
 }
 
@@ -98,8 +104,8 @@ export class Store {
 
   insertEvent(e: EventRow): void {
     this.db
-      .prepare("insert into events (id, host, kind, title, place, start, end_at, spots, deposit, grace_min, free_cancel_h, lock_window_h, lock_close_min, door_open_min, label, status, created) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-      .run(e.id, e.host, e.kind, e.title, e.place, e.start, e.end_at, e.spots, e.deposit, e.grace_min, e.free_cancel_h, e.lock_window_h, e.lock_close_min, e.door_open_min, e.label, e.status, e.created);
+      .prepare("insert into events (id, host, kind, title, place, start, end_at, spots, deposit, grace_min, free_cancel_h, lock_window_h, lock_close_min, door_open_min, label, status, created, trusted) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(e.id, e.host, e.kind, e.title, e.place, e.start, e.end_at, e.spots, e.deposit, e.grace_min, e.free_cancel_h, e.lock_window_h, e.lock_close_min, e.door_open_min, e.label, e.status, e.created, e.trusted ?? "off");
   }
 
   event(id: string): EventRow | undefined {
@@ -110,8 +116,8 @@ export class Store {
     this.db.prepare("update events set status = ? where id = ?").run(status, id);
   }
 
-  insertRsvp(r: Pick<RsvpRow, "id" | "event" | "label" | "guest_ref" | "hash" | "secret_enc" | "state" | "waitlist_pos" | "created">): void {
-    this.db.prepare("insert into rsvps (id, event, label, guest_ref, hash, secret_enc, state, waitlist_pos, created) values (?,?,?,?,?,?,?,?,?)").run(r.id, r.event, r.label, r.guest_ref, r.hash, r.secret_enc, r.state, r.waitlist_pos, r.created);
+  insertRsvp(r: Pick<RsvpRow, "id" | "event" | "label" | "guest_ref" | "hash" | "secret_enc" | "state" | "waitlist_pos" | "created" | "tag">): void {
+    this.db.prepare("insert into rsvps (id, event, label, guest_ref, hash, secret_enc, state, waitlist_pos, created, tag) values (?,?,?,?,?,?,?,?,?,?)").run(r.id, r.event, r.label, r.guest_ref, r.hash, r.secret_enc, r.state, r.waitlist_pos, r.created, r.tag ?? null);
   }
 
   rsvp(id: string): RsvpRow | undefined {

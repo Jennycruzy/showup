@@ -97,8 +97,8 @@ export class Engine {
     this.store.insertHost({ id: input.id, name: input.name, currency: input.currency ?? "CKB", door_pub: input.doorPub, ours: input.ours ? 1 : 0, created: this.now() });
   }
 
-  createEvent(input: Omit<EventRow, "id" | "created" | "status" | "kind" | "end_at" | "lock_close_min" | "door_open_min"> & { id?: string; endAt?: number | null; lock_close_min?: number; door_open_min?: number; noshow_to?: NoShowTo }): EventRow {
-    const row: EventRow = { id: input.id ?? this.newId(), host: input.host, kind: "EVENT", title: input.title, place: input.place, start: input.start, end_at: input.endAt ?? null, spots: input.spots, deposit: input.deposit, grace_min: input.grace_min, free_cancel_h: input.free_cancel_h, lock_window_h: input.lock_window_h, lock_close_min: input.lock_close_min ?? 240, door_open_min: input.door_open_min ?? 180, label: input.label, status: "active", created: this.now() };
+  createEvent(input: Omit<EventRow, "id" | "created" | "status" | "kind" | "end_at" | "lock_close_min" | "door_open_min" | "trusted"> & { trusted?: "off" | "half"; id?: string; endAt?: number | null; lock_close_min?: number; door_open_min?: number; noshow_to?: NoShowTo }): EventRow {
+    const row: EventRow = { id: input.id ?? this.newId(), host: input.host, kind: "EVENT", title: input.title, place: input.place, start: input.start, end_at: input.endAt ?? null, spots: input.spots, deposit: input.deposit, grace_min: input.grace_min, free_cancel_h: input.free_cancel_h, lock_window_h: input.lock_window_h, lock_close_min: input.lock_close_min ?? 240, door_open_min: input.door_open_min ?? 180, label: input.label, status: "active", trusted: input.trusted ?? "off", created: this.now() };
     if (!this.store.host(row.host)) throw new EngineError("BAD_REQUEST");
     this.store.insertEvent(row);
     if (input.noshow_to) this.payouts.setNoShowTo(row.id, input.noshow_to);
@@ -112,7 +112,7 @@ export class Engine {
   }
 
   /** A guest RSVPs. Nothing moves yet: the deposit locks later, in the lock window. */
-  book(eventId: string, guestRef: string, label: Label = "PUBLIC"): RsvpRow {
+  book(eventId: string, guestRef: string, label: Label = "PUBLIC", tag?: string): RsvpRow {
     const ev = this.store.event(eventId);
     if (!ev || ev.status !== "active") throw new EngineError("BAD_REQUEST");
     const now = this.now();
@@ -122,7 +122,7 @@ export class Engine {
     const { secret, hash } = newSecret();
     const id = this.newId();
     const window = lockWindow(times(ev), ev.lock_window_h, now);
-    this.store.insertRsvp({ id, event: eventId, label, guest_ref: guestRef, hash, secret_enc: sealSecret(secret, hash, this.cfg.sealKey), state: window === "open" ? "booked" : "waiting_lock", waitlist_pos: full ? waiting + 1 : null, created: now });
+    this.store.insertRsvp({ id, event: eventId, label, guest_ref: guestRef, hash, secret_enc: sealSecret(secret, hash, this.cfg.sealKey), state: window === "open" ? "booked" : "waiting_lock", waitlist_pos: full ? waiting + 1 : null, created: now, tag: tag ?? null });
     return this.store.rsvp(id)!;
   }
 
@@ -136,7 +136,7 @@ export class Engine {
     const window = lockWindow(times(ev), ev.lock_window_h, now);
     if (window === "too_early") throw new EngineError("TOO_FAR", { days: ((d) => (d === 1 ? "1 day" : `${d} days`))(Math.ceil(ev.lock_window_h / 24)), date: new Date(ev.start - ev.lock_window_h * HOUR).toISOString().slice(0, 10) });
     if (window === "closed") throw new EngineError("BAD_REQUEST");
-    return { hash: r.hash, finalExpiryDeltaMs: finalExpiryDelta(times(ev), now), amount: ev.deposit };
+    return { hash: r.hash, finalExpiryDeltaMs: finalExpiryDelta(times(ev), now), amount: r.amount ?? ev.deposit };
   }
 
   /** The lock numbers, or null when this deposit cannot be locked now. */

@@ -45,6 +45,14 @@ const schema = z.object({
   PROOF_GUEST_SET: z.string().regex(/^[a-z0-9]{0,8}$/).optional(),
   /** How many receiving wallets the proof host spreads a run over. */
   PROOF_HOST_WALLETS: z.coerce.number().int().min(1).max(60).optional(),
+  /** The show-up record: a host counts as established after this many past events, */
+  ESTABLISHED_EVENTS: z.coerce.number().int().min(1).max(50).default(3),
+  /** each with this many guests who locked a deposit, */
+  ESTABLISHED_GUESTS: z.coerce.number().int().min(1).max(500).default(5),
+  /** spread over this many days. */
+  ESTABLISHED_DAYS: z.coerce.number().min(0).max(90).default(7),
+  /** A record passes with stamps from this many different established hosts. */
+  RECORD_HOSTS: z.coerce.number().int().min(1).max(10).default(2),
   /** Judge test wallets kept ready. */
   JUDGE_POOL_SIZE: z.coerce.number().int().min(0).max(30).default(10),
   /** Start putting idle wallets to sleep when this many are awake (the network service allows 320). */

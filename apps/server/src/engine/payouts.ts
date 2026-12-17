@@ -81,12 +81,12 @@ export class Payouts {
     if (claimed.length === 0) return null;
     const attendees = rsvps.filter((r) => r.came === 1 && r.state.startsWith("released"));
     const mode = this.noShowTo(ev.id);
-    const pool = claimed.length * ev.deposit;
+    const pool = claimed.reduce((sum, c) => sum + (c.amount ?? ev.deposit), 0);
     const split = splitNoShowMoney(pool, mode, attendees.length);
     this.store.db.prepare("insert into event_splits (event, planned_at, mode, pool, attendees, each, host_part) values (?,?,?,?,?,?,?)").run(ev.id, now, mode, pool, attendees.length, split.each, split.host);
     // The no-show money sits in the receiving wallets that took those deposits; each payment is made from the wallet holding most of it that is left.
     const available = new Map<number, number>();
-    for (const c of claimed) available.set(c.recv ?? 0, (available.get(c.recv ?? 0) ?? 0) + ev.deposit);
+    for (const c of claimed) available.set(c.recv ?? 0, (available.get(c.recv ?? 0) ?? 0) + (c.amount ?? ev.deposit));
     const pickWallet = (amount: number): number => {
       const ranked = [...available.entries()].sort((a, b) => b[1] - a[1]);
       const fit = ranked.find(([, left]) => left >= amount) ?? ranked[0];
@@ -145,7 +145,7 @@ export class Payouts {
     if (claimed.length === 0) return null;
     const attendees = rsvps.filter((r) => r.came === 1).length;
     const mode = this.noShowTo(ev.id);
-    const pool = claimed.length * ev.deposit;
+    const pool = claimed.reduce((sum, c) => sum + (c.amount ?? ev.deposit), 0);
     const split = splitNoShowMoney(pool, mode, attendees);
     return { pool, attendees, each: split.each, hostPart: split.host, mode };
   }

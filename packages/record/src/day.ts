@@ -9,6 +9,8 @@ export interface DayRow {
   outcome: Outcome;
   /** Unix seconds. */
   at: number;
+  /** For a guest who came: the hidden event tag from their wallet (never a wallet key). Rows without one hash as before. */
+  tag?: string;
 }
 
 export interface DayRecord {
@@ -31,7 +33,7 @@ const OUTCOMES: Outcome[] = ["released", "claimed", "waived"];
 /** The exact text that is hashed: rows sorted by booking, one JSON array, no spaces. */
 export function canonicalRows(rows: readonly DayRow[]): string {
   const sorted = [...rows].sort((a, b) => (a.booking < b.booking ? -1 : a.booking > b.booking ? 1 : a.at - b.at));
-  return JSON.stringify(sorted.map((r) => [r.booking, r.outcome, r.at]));
+  return JSON.stringify(sorted.map((r) => (r.tag ? [r.booking, r.outcome, r.at, r.tag] : [r.booking, r.outcome, r.at])));
 }
 
 export function rootOf(record: DayRecord): DayRoot {
