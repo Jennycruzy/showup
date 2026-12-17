@@ -163,9 +163,10 @@ export class Person {
       if (line !== lastLine || Date.now() - lastAt > 60_000) console.error(line);
       lastLine = line;
       lastAt = Date.now();
-      // Only a network error passes by itself. A refusal of the wallet's own state stays as it is, so the wallet is closed:
-      // it would only hold one of the network service's 100 live sockets that a working wallet could use.
-      if (e.code !== "NETWORK") {
+      // A refusal of the wallet's own state stays as it is, so the wallet is closed: it would only hold one of the network
+      // service's 100 live sockets that a working wallet could use. A failed request ("fetch failed" comes with no code) is
+      // the network, not the wallet, and passes like any network error.
+      if (!Person.passes(e)) {
         void this.client.cleanup().catch(() => undefined);
         return;
       }
@@ -206,6 +207,11 @@ export class Person {
         return this.save();
       })
       .catch((e) => console.error(`could not save ${this.name}:`, String(e)));
+  }
+
+  /** True for an error that says nothing about the wallet itself: the network, a request that did not get through, or one that got no answer. */
+  static passes(e: { code?: string; name?: string }): boolean {
+    return e.code === undefined || e.code === "NETWORK" || e.code === "UNKNOWN_OUTCOME" || e.name === "TypeError" || e.name === "TimeoutError";
   }
 
   /** Saves one copy at a time; the newest request always ends up written. */

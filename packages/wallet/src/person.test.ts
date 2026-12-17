@@ -58,3 +58,14 @@ describe("saving a wallet", () => {
     expect(written.length).toBeLessThanOrEqual(3);
   });
 });
+
+describe("which wallet errors close a wallet", () => {
+  it("lets a failed request pass and closes a wallet whose own state was refused", () => {
+    expect(Person.passes(Object.assign(new TypeError("fetch failed"), {}))).toBe(true);
+    expect(Person.passes({ name: "TimeoutError" })).toBe(true);
+    expect(Person.passes({ code: "NETWORK" })).toBe(true);
+    expect(Person.passes({ code: "UNKNOWN_OUTCOME" })).toBe(true);
+    expect(Person.passes({ code: "VERIFICATION" })).toBe(false);
+    expect(Person.passes({ code: "AUTH" })).toBe(false);
+  });
+});
