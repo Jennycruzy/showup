@@ -105,7 +105,49 @@ Guests lock once or twice, so they never notice. The cause and the numbers go in
 
 **What we changed.** A rejected call was not carried out, so the library now asks again, a little later each time, up to six times in about six seconds, before it calls the credential bad. The limit itself is the node's; it should be a setting.
 
-## 8. Smaller things
+## 8. The cross-chain hub pairs each CKB network with one Bitcoin network
+
+**What happens.** We first ran the Lightning lane with the hub's Fiber node on the CKB test network and LND on a private
+regtest network. Every order was refused: "encoded currency is Regtest, expected BitcoinTestnet".
+
+**Where.** `crates/fiber-lib/src/cch/actor.rs:962`, `expected_ln_currency`: a `Fibt` invoice (CKB test network) pairs only
+with Bitcoin testnet, `Fibd` (a local CKB network) only with regtest, `Fibb` with Bitcoin. The pairing is fixed in code and
+is not in the hub's setup notes.
+
+**What we did.** The lane runs a local CKB network against regtest (`ops/lightning-lane/setup.sh`). One line in the hub's
+docs would have saved the first attempt; a setting would let a CKB test network hub work with a regtest Lightning side.
+
+## 9. The hub stops the node when the wrapped BTC token is not set in full
+
+**What happens.** On a local CKB network the node with the hub turned on panicked at its first order:
+`Contract SimpleUDT should exist`.
+
+**Where.** `crates/fiber-lib/src/cch/actor.rs:1216`, `resolve_wrapped_btc_type_script`: without the full
+`wrapped_btc_type_script` setting it builds the script from `wrapped_btc_type_script_args` and the node's list of contracts.
+A local network's list has no SimpleUDT entry, and `crates/fiber-lib/src/ckb/contracts.rs:367` panics instead of
+returning an error. The comment above the function says this path is safe outside standalone mode; on a local network
+it is not.
+
+**What we did.** We set `wrapped_btc_type_script` in full (code hash, hash type and args of the token). A config error at
+start, or a returned error, would say what is missing without stopping the node.
+
+## 10. A wallet brought back from an older copy can never sign again
+
+**What happens.** After a server restart some wallets we run answered every payment with "invalid signing content:
+commitment validation: V2 nonce was not published by this signer", and could not close their channel either. The test CKB
+in those channels stays there.
+
+**Why.** Each signature uses a one-time number (a nonce) that the network service remembers. The library keeps its state in
+memory (`MemoryStorage`) and leaves writing it to disk to the app. We wrote a copy after channel and payment events, which
+missed some changes, and the `tsx` command that started our server could end within a second of the stop signal, before the
+server had written its wallets.
+
+**What we changed.** Every change the library makes to its state (`storage.commit`) now writes a copy
+(`Person.saveOnEveryChange` in `packages/wallet/src/person.ts`), and the server runs under node directly with a minute to
+stop (`ops/server/showup-server.service`). A wallet that finds itself behind could ask the node for fresh nonces; today it
+cannot, and the library could say so in its docs next to `MemoryStorage`.
+
+## 11. Smaller things
 
 - Channel contracts on the test network come as type ids in the node's config file; the library wants the live cell.
   We resolve them from the chain when the server starts.
