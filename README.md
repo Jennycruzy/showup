@@ -11,6 +11,7 @@ Testnet build on Fiber's Hosted LSP. The money is test coins on the CKB test net
 | [/try](https://showup.38-49-216-59.sslip.io/try) | 5 minutes | Nothing. A ready test wallet is handed to your browser |
 | [/proof](https://showup.38-49-216-59.sslip.io/proof) | 5 minutes | Nothing. Locks up to 50 deposits at once and times each step |
 | [/real](https://showup.38-49-216-59.sslip.io/real) | 1 minute | Nothing. What is real, what we run, what you must trust |
+| [/lightning](https://showup.38-49-216-59.sslip.io/lightning) | 1 minute | Nothing. Three recorded runs of a guest who holds only a Lightning wallet locking a deposit |
 | A host's record, for example `/h/ours-pay10/record` | 1 minute | Nothing. "Verify" re-hashes a day in your browser and checks the cell on the chain |
 | `pnpm install && pnpm test && pnpm verify` | 3 minutes | Node 22 and pnpm. Checks the evidence, the numbers below and the record cell |
 
@@ -73,6 +74,14 @@ Every release is signed by our server. The guest's wallet checks the signature a
 ## Test wallets for judges
 
 The server keeps ten ready test wallets. A judge can take one: it is made on our server, handed to the judge's browser once, and removed from our server in the same request. Your own wallet is always made in your browser.
+
+## Guests who only hold Lightning
+
+A guest with a Lightning wallet and no CKB can lock a deposit too. Fiber's cross-chain hub turns their Lightning payment into a held Fiber payment to the host, with the same hash, so the same secret decides both: cancelled at the door, the Lightning payment fails and the sats go back; settled for a no-show, the same secret completes it. We ran it end to end on local networks (Bitcoin regtest with LND, and a local CKB network), three runs out of three: the numbers are under Measured, the runs at [/lightning](https://showup.38-49-216-59.sslip.io/lightning), and the setup in [ops/lightning-lane](ops/lightning-lane/setup.sh).
+
+## Bring your event from Luma
+
+A host who already lists the event on Luma pastes its link, and the new event's title, start time and place are filled in from the public page ([importer](apps/server/src/luma-import.ts)). It read 12 of 12 real event pages in our check ([evidence](evidence/luma-import.json)).
 
 ## A limit we found
 
