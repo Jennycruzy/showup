@@ -1,5 +1,6 @@
 // The hosted app: the guest's spot and deposit (J3), the door check-in and money back (J5), and the host's screens.
 import { api } from "./api.js";
+import { addStamps, keepStamp, myStamps, recordSummary, tagFor } from "./showrecord.js";
 import { renderHost } from "./host.js";
 import { proofPage } from "./proof.js";
 import { realPage } from "./real.js";
@@ -12,6 +13,14 @@ import { ckb, clock, doorLink, parseRoute, passFromText, refundReminder, stateWo
 
 // ---- /e/{event}: hold a spot ----------------------------------------------------------------------------------
 
+/** At an event with "Trusted guests" on: what a good record does, and the one switch to show it. */
+function trustedBlock(ev: Record<string, any>): string {
+  const rec = recordSummary();
+  const half = Math.max(1, Math.ceil(ev.deposit / 2));
+  return `<div class="card"><p><strong>Trusted guests</strong>: a good show-up record halves your deposit to ${ckb(half)}. You still lock a real deposit.</p>
+    ${rec.came > 0 ? `<label class="check"><input type="checkbox" id="showrec" checked> Show my record (came ${rec.came} time${rec.came === 1 ? "" : "s"}, at ${rec.hosts} host${rec.hosts === 1 ? "" : "s"}). The host sees counts only.</label>` : '<p class="soft">No show-up record on this phone yet. You get a stamp each time you check in at a SHOWUP event.</p>'}</div>`;
+}
+
 async function eventPage(event: string) {
   const ev = await api(`/api/events/${encodeURIComponent(event)}`);
   const mine = store.rsvps()[event];
@@ -20,6 +29,7 @@ async function eventPage(event: string) {
     <div class="card"><p class="big">${ckb(ev.deposit)}</p><p class="soft">Deposit, locked in your wallet and not spent. This is test money.</p>
       <ul class="rule">${(ev.rule as string[]).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
       <p class="soft">Grace time after the start: ${ev.graceMin} min. Free cancel until ${ev.freeCancelH} h before.</p></div>
+    ${ev.trusted === "half" && !mine ? trustedBlock(ev) : ""}
     <p class="soft">${esc(ev.host.refundsWaiting.count > 0 ? `Refunds waiting on this host: ${ev.host.refundsWaiting.count} (oldest ${ev.host.refundsWaiting.oldestHours} h)` : "Refunds waiting on this host: 0")}</p>
     <button class="primary" id="hold">${mine ? "Continue with my spot" : "Hold my spot"}</button><p class="err" id="err"></p>`);
   (document.getElementById("hold") as HTMLButtonElement).onclick = async (e) => {
@@ -27,8 +37,17 @@ async function eventPage(event: string) {
     b.disabled = true;
     try {
       if (mine) return go(`/app/lock/${mine}`);
-      const r = await api(`/api/events/${encodeURIComponent(event)}/rsvp`, { guestRef: `web-${crypto.randomUUID()}`, label: ev.label === "JUDGE" ? "JUDGE" : "PUBLIC" });
+      const r = await api(`/api/events/${encodeURIComponent(event)}/rsvp`, { guestRef: `web-${crypto.randomUUID()}`, label: ev.label === "JUDGE" ? "JUDGE" : "PUBLIC", tag: tagFor(event) });
       store.remember(event, r.id);
+      const showRecord = (document.getElementById("showrec") as HTMLInputElement | null)?.checked && myStamps().length > 0;
+      if (ev.trusted === "half" && showRecord) {
+        const res = await api(`/api/rsvps/${r.id}/record`, { stamps: myStamps() });
+        show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card ${res.ok ? "state-released" : ""}"><p class="big">${res.ok ? `Your deposit: ${ckb(res.amount)}` : `Your deposit: ${ckb(res.amount)}`}</p>
+          <p>${res.ok ? `Your record passed: you came ${res.came} time${res.came === 1 ? "" : "s"} at ${res.hosts} other hosts. The host sees only these counts, never which events.` : `Your record did not pass yet: it needs stamps from ${res.need} other established hosts, and ${res.hosts} counted. You lock the full deposit.`}</p></div>
+          <button class="primary" id="next">Continue</button>`);
+        (document.getElementById("next") as HTMLButtonElement).onclick = () => go(`/app/lock/${r.id}`);
+        return;
+      }
       go(`/app/lock/${r.id}`);
     } catch (error) {
       document.getElementById("err")!.textContent = failure(error);
@@ -116,12 +135,13 @@ async function lockPage(rsvpId: string) {
   const mine = currentGeneration();
   let r = await api(`/api/rsvps/${rsvpId}`);
   const ev = await api(`/api/events/${encodeURIComponent(r.event)}`);
+  const amount: number = r.amount ?? ev.deposit;
   store.remember(r.event, rsvpId);
   const lockedScreen = (view: Record<string, any>) => {
     const w = stateWords(view.state, view.decision, view.refundWaiting);
     const stateClass = view.state.startsWith("released") ? "released" : view.state.startsWith("claimed") ? "paid" : "locked";
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-${stateClass}"><p class="big">${esc(w.title)}</p><p>${esc(w.body)}</p>
-      <p class="soft">${ckb(ev.deposit)} · ${esc(clock(ev.start))}</p></div>
+      <p class="soft">${ckb(amount)} · ${esc(clock(ev.start))}</p></div>
       ${view.state === "locked" && !view.decision ? `<a class="button primary" data-go href="/app/here/${encodeURIComponent(r.event)}">I'm at the door</a>
       ${view.refundBy ? `<p class="soft">If nobody decides, it is due back by ${esc(clock(view.refundBy))}. Open your wallet around then so it can take the money back.</p>` : ""}
       <button id="cal">Add a refund reminder to my calendar</button>` : ""}
@@ -135,7 +155,7 @@ async function lockPage(rsvpId: string) {
     });
   };
   const finish = (view: Record<string, any>, seconds?: string) =>
-    show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">Released. ${ckb(ev.deposit)} is back</p>
+    show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">Released. ${ckb(amount)} is back</p>
       <p>It is in your wallet again.${seconds ? ` From the release to the money back: ${seconds} s.` : ""}</p></div>`);
   /** With the wallet open, a release (the door, the host's Arrived tap, a cancelled event) is taken back at once and by itself. */
   const watch = async (w: BrowserWallet) => {
@@ -166,6 +186,7 @@ async function lockPage(rsvpId: string) {
           return;
         }
         finish(v, ((Date.now() - t0) / 1000).toFixed(1));
+        await keepStamp(rsvpId, r.event);
         if (v.state === "released_checkin" || v.decision === "released_checkin" || v.state === "released_shop" || v.decision === "released_shop") await shareWatch(w, rsvpId, ev, mine);
         return;
       }
@@ -206,7 +227,7 @@ async function lockPage(rsvpId: string) {
     }
     if (!prep.invoice) throw new Error("The host's wallet has not opened yet. Your spot is kept. Try again later.");
     lap("lock: deposit prepared");
-    say(`Locking ${ckb(ev.deposit)}`);
+    say(`Locking ${ckb(amount)}`);
     await w.lock(prep.invoice);
     lap("lock: paid");
     for (let i = 0; i < 80; i++) {
@@ -261,7 +282,7 @@ async function herePage(event: string) {
     view = await api(`/api/rsvps/${rsvpId}/checkin`, { pass });
     lap("door: check-in answered");
     const decided = stateWords(view.state, view.decision, view.refundWaiting);
-    show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">${esc(decided.title)}</p><p>Taking your ${ckb(ev.deposit)} back into your wallet…</p></div>`);
+    show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">${esc(decided.title)}</p><p>Taking your ${ckb(view.amount ?? ev.deposit)} back into your wallet…</p></div>`);
     await keepReceipts(view.notices ?? []);
     try {
       if (await cheatCheck(w, 1)) return;
@@ -277,8 +298,11 @@ async function herePage(event: string) {
       await sleep(500);
       view = await api(`/api/rsvps/${rsvpId}`);
     }
-    show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">Released. ${ckb(ev.deposit)} is back</p>
-      <p>It is in your wallet again. From the scan to the money back: ${seconds} s.</p></div>`);
+    await keepStamp(rsvpId, event);
+    const rec = recordSummary();
+    show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">Released. ${ckb(view.amount ?? ev.deposit)} is back</p>
+      <p>It is in your wallet again. From the scan to the money back: ${seconds} s.</p>
+      <p class="soft">Your show-up record on this phone: came ${rec.came} time${rec.came === 1 ? "" : "s"}, at ${rec.hosts} host${rec.hosts === 1 ? "" : "s"}.</p></div>`);
     await shareWatch(w, rsvpId, ev, mine);
   };
 
@@ -348,8 +372,32 @@ async function tryPage() {
         <a class="button" data-go href="/app/host/${encodeURIComponent(ev.id)}/door">Door screen</a></div>
         <div class="card"><p class="big">4. Check in</p><p>Your deposit is released the moment you scan, and back in your wallet in a few seconds.</p>
         <a class="button" data-go href="/app/here/${encodeURIComponent(ev.id)}">Check in</a></div>` : ""}
-      <p class="soft">The event starts ${ev ? esc(clock(ev.start)) : "12 minutes after you make it"}. If you do not check in, the deposit goes to the host and half of it is shared with the guests who came.</p>`);
+      <p class="soft">The event starts ${ev ? esc(clock(ev.start)) : "12 minutes after you make it"}. If you do not check in, the deposit goes to the host and half of it is shared with the guests who came.</p>
+      <div class="card"><p class="big">5. Your show-up record</p><p>Each check-in leaves a signed "came" stamp on your phone. Hosts can halve the deposit for guests with stamps from two other established hosts. Your phone holds ${recordSummary().came} stamp${recordSummary().came === 1 ? "" : "s"} now.</p>
+        <p class="soft">To see a record pass without weeks of events, add stamps from check-ins of our own test guests at our own past events (labelled OURS). Then make a trusted-guests event and hold a spot.</p>
+        <button id="stamps">Add our test guests' stamps (OURS)</button> <button id="trusted">Make a trusted-guests event</button><p class="soft" id="recsay"></p></div>`);
+  const wireRecord = () => {
+    const recSay = (t: string) => (document.getElementById("recsay")!.textContent = t);
+    (document.getElementById("stamps") as HTMLButtonElement).onclick = async () => {
+      try {
+        const got = await api<{ stamps: any[]; need: number }>("/api/judge/stamps");
+        addStamps(got.stamps);
+        recSay(got.stamps.length ? `Added ${got.stamps.length} stamp${got.stamps.length === 1 ? "" : "s"} from ${new Set(got.stamps.map((s) => s.host)).size} of our hosts. Your phone holds ${recordSummary().came} now.` : "No established host of ours has a stamp to show yet.");
+      } catch (error) {
+        recSay(failure(error));
+      }
+    };
+    (document.getElementById("trusted") as HTMLButtonElement).onclick = async () => {
+      try {
+        const ev = await api<{ id: string }>("/api/judge/event", { trusted: true });
+        go(`/e/${encodeURIComponent(ev.id)}`);
+      } catch (error) {
+        recSay(failure(error));
+      }
+    };
+  };
   show_(saved);
+  wireRecord();
   (document.getElementById("make") as HTMLButtonElement).onclick = async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     b.disabled = true;
@@ -361,6 +409,7 @@ async function tryPage() {
         /* the page still works */
       }
       show_(ev);
+      wireRecord();
     } catch (error) {
       document.getElementById("err")!.textContent = failure(error);
       b.disabled = false;

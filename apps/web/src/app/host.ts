@@ -104,6 +104,7 @@ async function hostNew() {
     <label>Grace time after the start (minutes)<input id="grace" type="number" min="0" value="30"></label>
     <label>Free cancel until (hours before the start)<input id="free" type="number" min="0" value="1"></label>
     <label>No-show deposits go to<select id="noshow"><option value="half" selected>Half to the guests who came, half to me</option><option value="came">The guests who came</option><option value="me">Me</option></select></label>
+    <label class="check"><input type="checkbox" id="trusted"> Trusted guests: halve the deposit for guests with a good show-up record (stamps from 2 other established hosts)</label>
     <label>Lock closes (minutes before the start)<input id="lockclose" type="number" min="1" max="240" value="240"></label>
     <label>Door opens (minutes before the start)<input id="dooropen" type="number" min="0" max="180" value="180"></label>
     <button class="primary" id="make">Make the event</button><p class="err" id="err"></p><p class="soft" id="say"></p></div>`);
@@ -115,7 +116,7 @@ async function hostNew() {
     try {
       const id = await readyHost(w, say, val("name") || "A host");
       say("Making the event");
-      const ev = await api<{ id: string }>(`/api/hosts/${id}/events`, { title: val("title"), place: val("place"), start: new Date(val("start")).getTime(), spots: Number(val("spots")), deposit: Number(val("deposit")), graceMin: Number(val("grace")), freeCancelH: Number(val("free")), noShowTo: (document.getElementById("noshow") as HTMLSelectElement).value, lockCloseMin: Number(val("lockclose")), doorOpenMin: Number(val("dooropen")) }, w.hostAuth(id));
+      const ev = await api<{ id: string }>(`/api/hosts/${id}/events`, { title: val("title"), place: val("place"), start: new Date(val("start")).getTime(), spots: Number(val("spots")), deposit: Number(val("deposit")), graceMin: Number(val("grace")), freeCancelH: Number(val("free")), noShowTo: (document.getElementById("noshow") as HTMLSelectElement).value, lockCloseMin: Number(val("lockclose")), doorOpenMin: Number(val("dooropen")), trusted: (document.getElementById("trusted") as HTMLInputElement).checked ? "half" : "off" }, w.hostAuth(id));
       write(EVENTS, JSON.stringify([...new Set([...myEvents(), ev.id])]));
       go(`/app/host/${ev.id}`);
     } catch (error) {
