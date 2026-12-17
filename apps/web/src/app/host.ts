@@ -95,6 +95,8 @@ async function hostNew() {
   const w = await needWallet("Host an event", "host");
   if (mine !== currentGeneration()) return;
   show(`${header()}<h1>New event</h1>
+    <div class="card"><label>Already on Luma? Paste the event link<input id="luma" inputmode="url" placeholder="https://luma.com/abc123"></label>
+    <button id="import">Fill from Luma</button><p class="soft" id="lumasay"></p></div>
     <div class="card"><label>Your name or group<input id="name" value="" placeholder="Tunde's Builders Meetup"></label>
     <label>Event title<input id="title" placeholder="Monthly meetup"></label>
     <label>Place<input id="place" placeholder="Lagos"></label>
@@ -109,6 +111,23 @@ async function hostNew() {
     <label>Door opens (minutes before the start)<input id="dooropen" type="number" min="0" max="180" value="180"></label>
     <button class="primary" id="make">Make the event</button><p class="err" id="err"></p><p class="soft" id="say"></p></div>`);
   const val = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
+  const put = (id: string, v: string) => ((document.getElementById(id) as HTMLInputElement).value = v);
+  (document.getElementById("import") as HTMLButtonElement).onclick = async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    const say = (t: string) => (document.getElementById("lumasay")!.textContent = t);
+    b.disabled = true;
+    say("Reading the page");
+    try {
+      const ev = await api<{ title: string; start: number; place: string }>("/api/import/luma", { url: val("luma") });
+      put("title", ev.title);
+      if (ev.place) put("place", ev.place);
+      put("start", localTime(ev.start));
+      say("Filled in the title, start and place. Check them, then set the deposit.");
+    } catch (error) {
+      say(failure(error));
+    }
+    b.disabled = false;
+  };
   (document.getElementById("make") as HTMLButtonElement).onclick = async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     b.disabled = true;
