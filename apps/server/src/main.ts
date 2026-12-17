@@ -237,7 +237,7 @@ const app = buildApp({
 });
 
 registerProofRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY));
-registerRealRoutes(app, store);
+registerRealRoutes(app, store, { events: config.ESTABLISHED_EVENTS, guests: config.ESTABLISHED_GUESTS, days: config.ESTABLISHED_DAYS, hosts: config.RECORD_HOSTS });
 registerLumaImport(app);
 // Other systems: a key to book with, and signed messages at every change.
 new Webhooks(store, { signKey: config.ENGINE_SIGN_KEY }).attach();

@@ -25,4 +25,11 @@ describe("what is real", () => {
     expect(body.bookings.JUDGE.total).toBe(2);
     expect(body.bookings.PUBLIC).toBeUndefined();
   });
+
+  it("states the established-host rule it runs with", async () => {
+    const store = new Store(openDb(":memory:"));
+    const app = Fastify();
+    registerRealRoutes(app, store, { events: 3, guests: 5, days: 1, hosts: 2 });
+    expect((await app.inject({ url: "/api/real" })).json().established).toEqual({ events: 3, guests: 5, days: 1, hosts: 2 });
+  });
 });
