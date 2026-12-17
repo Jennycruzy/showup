@@ -36,3 +36,25 @@ describe("how often a wallet looks", () => {
     expect(scheduled).toEqual([0]);
   });
 });
+
+describe("saving a wallet", () => {
+  it("writes a copy after every change to the wallet's own state, and still writes once more after a burst", async () => {
+    const written: number[] = [];
+    let state = 0;
+    const storage = { commit: async () => void state++ };
+    const person = Object.create(Person.prototype) as Person;
+    Object.assign(person, { storage, saving: Promise.resolve(), saveQueued: false, name: "t" });
+    (person as unknown as { save: () => Promise<void> }).save = function (this: { saving: Promise<void> }) {
+      this.saving = this.saving.then(async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        written.push(state);
+      });
+      return this.saving;
+    };
+    person.saveOnEveryChange();
+    for (let i = 0; i < 20; i++) await storage.commit();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(written.at(-1)).toBe(20);
+    expect(written.length).toBeLessThanOrEqual(3);
+  });
+});

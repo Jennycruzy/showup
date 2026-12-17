@@ -8,7 +8,11 @@ User=showup
 Group=showup
 WorkingDirectory=/opt/showup/app
 EnvironmentFile=/etc/showup/server.env
-ExecStart=/opt/showup/app/node_modules/.bin/tsx apps/server/src/main.ts
+# Node runs the server itself (not through the tsx command, which can end before the server has written its wallets),
+# and gets a minute to write every wallet it runs before it is stopped for good.
+ExecStart=/usr/local/bin/node --import tsx apps/server/src/main.ts
+KillMode=mixed
+TimeoutStopSec=75
 Restart=always
 RestartSec=3
 MemoryMax=1200M

@@ -45,6 +45,7 @@ function writePrivate(path: string, body: string): void {
 
 export class Person {
   private saving: Promise<void> = Promise.resolve();
+  private saveQueued = false;
 
   private constructor(
     readonly name: string,
@@ -151,6 +152,7 @@ export class Person {
 
   /** Saves again whenever the library's state changes, so a crash loses at most a moment. */
   private watch(): void {
+    this.saveOnEveryChange();
     const save = () => void this.save().catch((e) => console.error(`could not save ${this.name}:`, String(e)));
     // A library error pauses the wallet for good and says nothing; this says which wallet and why, and asks the library to carry on.
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -177,6 +179,33 @@ export class Person {
     for (const event of ["channelChanged", "balanceChanged", "paymentChanged", "invoiceChanged"] as const) {
       this.client.on(event as never, save as never);
     }
+  }
+
+  /**
+   * Writes the wallet to disk after every change the library makes to its own state, not only after a channel or payment
+   * event. A signature uses up a one-time number (a nonce) that the network service remembers; a wallet brought back from
+   * a copy older than that can never sign again. Changes that come while a copy is being written are caught by one more copy.
+   */
+  saveOnEveryChange(): void {
+    const storage = this.storage as unknown as { commit: (...args: unknown[]) => Promise<unknown> };
+    const commit = storage.commit.bind(storage);
+    storage.commit = async (...args: unknown[]) => {
+      const result = await commit(...args);
+      this.saveSoon();
+      return result;
+    };
+  }
+
+  /** One more copy after the one being written now; many changes in a row cost at most two writes. */
+  saveSoon(): void {
+    if (this.saveQueued) return;
+    this.saveQueued = true;
+    void this.saving
+      .then(() => {
+        this.saveQueued = false;
+        return this.save();
+      })
+      .catch((e) => console.error(`could not save ${this.name}:`, String(e)));
   }
 
   /** Saves one copy at a time; the newest request always ends up written. */
