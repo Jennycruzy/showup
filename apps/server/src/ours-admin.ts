@@ -136,7 +136,8 @@ export function registerJudgeEvents(app: FastifyInstance, engine: Engine, option
     ensureHost();
     const id = `try-${Math.random().toString(36).slice(2, 8)}`;
     const start = now() + 12 * 60_000;
-    const ev = engine.createEvent({ id, host: hostId, title: "Judge test event", place: "Wherever you are", start, spots: 12, deposit: 10, grace_min: 10, free_cancel_h: 0, lock_window_h: 1, lock_close_min: 1, door_open_min: 15, noshow_to: "half", label: "JUDGE" });
+    const trusted = (req.body as { trusted?: unknown } | undefined)?.trusted === true;
+    const ev = engine.createEvent({ id, host: hostId, title: trusted ? "Judge test event, trusted guests" : "Judge test event", place: "Wherever you are", start, spots: 12, deposit: 10, grace_min: 10, free_cancel_h: 0, lock_window_h: 1, lock_close_min: 1, door_open_min: 15, noshow_to: "half", label: "JUDGE", trusted: trusted ? "half" : "off" });
     return { id: ev.id, label: ev.label, start, network: "CKB testnet" };
   });
 }

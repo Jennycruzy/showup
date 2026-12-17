@@ -38,6 +38,26 @@ export class ShowUpRecord {
     return isEstablished(this.pastEvents(host), this.now(), this.rule);
   }
 
+  /**
+   * Stamps of guests we run ourselves (OURS), one from each established host that has any, for the judge page. They are real
+   * stamps from real check-ins of our test guests, and the page says so.
+   */
+  oursStamps(max: number): ShownStamp[] {
+    const rows = this.store.db
+      .prepare("select r.id as rsvp, e.id as event, e.host as host, s.salt as salt from rsvps r join events e on e.id = r.event join ours_salts s on s.rsvp = r.id where r.came = 1 and r.label = 'OURS' and r.tag is not null order by random()")
+      .all() as unknown as { rsvp: string; event: string; host: string; salt: string }[];
+    const out: ShownStamp[] = [];
+    const used = new Set<string>();
+    for (const row of rows) {
+      if (out.length >= max || used.has(row.host) || !this.established(row.host)) continue;
+      const stamp = this.stampOf(row.rsvp);
+      if (!stamp) continue;
+      used.add(row.host);
+      out.push({ ...stamp, event: row.event, salt: row.salt });
+    }
+    return out;
+  }
+
   check(stamps: readonly ShownStamp[], forHost: string, engineKey: string) {
     return checkRecord(stamps, forHost, engineKey, (h, e, t) => this.found(h, e, t), (h) => this.established(h), this.rule);
   }
@@ -54,6 +74,11 @@ const stampShape = z.object({
 
 export function registerStampRoutes(app: FastifyInstance, record: ShowUpRecord, store: Store, engineKey: string): void {
   app.get("/api/rsvps/:rsvp/stamp", async (req) => ({ stamp: record.stampOf((req.params as { rsvp: string }).rsvp) }));
+
+  app.get("/api/judge/stamps", async () => {
+    const stamps = record.oursStamps(Math.max(2, record.rule.hosts));
+    return { stamps, need: record.rule.hosts, rule: record.rule, label: "OURS", note: "Stamps from check-ins of our own test guests at our own past events. Your own check-in stamp is yours." };
+  });
 
   app.get("/api/hosts/:host/standing", async (req) => {
     const { host } = req.params as { host: string };

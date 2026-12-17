@@ -1,5 +1,6 @@
 // The stress proof: lock N deposits at once, then release half at the door and let the other half be no-shows, and time every step.
 // It runs on the real test network with wallets we run (labelled JUDGE, because a judge started it). The table fills in as it goes.
+import { eventTag, newSalt } from "@showup/engine";
 import { makeDoorPass } from "@showup/engine";
 import type { Engine } from "./engine/engine.js";
 
@@ -124,7 +125,10 @@ export class ProofRunner {
     const start = this.now() + lead;
     engine.createEvent({ id: run.event, host: hostId, title: `Proof run of ${run.n}`, place: "", start, deposit: run.deposit, spots: run.n + 5, grace_min: graceMin, free_cancel_h: 0, lock_window_h: 1, lock_close_min: this.d.lockCloseMin ?? 1, door_open_min: 10, label: run.label });
     for (let i = 0; i < run.n; i++) {
-      const r = engine.book(run.event, `proof-${i}`, run.label);
+      // Our proof guests keep a show-up record like any guest: a hidden tag at booking, a stamp when they check in.
+      const salt = newSalt();
+      const r = engine.book(run.event, `proof-${i}`, run.label, eventTag(run.event, salt));
+      engine.store.db.prepare("insert or ignore into ours_salts (rsvp, event, salt) values (?,?,?)").run(r.id, run.event, salt);
       run.rows.push({ n: i + 1, rsvp: r.id, plan: i % 2 === 0 ? "come" : "no-show", lockMs: null, state: "booked", decideMs: null, moneyBackMs: null });
     }
 

@@ -157,4 +157,20 @@ describe("the show-up record", () => {
     expect(row?.tag).toBe(came.stamp!.tag);
     expect(JSON.stringify(rows)).not.toContain(came.stamp!.salt);
   });
+  it("the judge page gets one stamp of our own test guests from each established host, and it passes elsewhere", async () => {
+    const s = await setup();
+    for (const h of ["a", "b", "c"]) await s.host(h);
+    await s.event("a", "ea");
+    await s.event("b", "eb");
+    const ga = await s.lock("a", "ea");
+    const gb = await s.lock("b", "eb");
+    await s.come(ga, gb);
+    for (const g of [ga, gb]) s.store.db.prepare("insert into ours_salts (rsvp, event, salt) values (?,?,?)").run(g.rsvp, g.ev, g.salt);
+    const got = (await s.app.inject({ url: "/api/judge/stamps" })).json();
+    expect(got.label).toBe("OURS");
+    expect(got.stamps.map((x: { host: string }) => x.host).sort()).toEqual(["a", "b"]);
+    await s.event("c", "ec", START + 10 * HOUR, "half");
+    const r = (await s.post("/api/events/ec/rsvp", { guestRef: "judge" })).json();
+    expect((await s.post(`/api/rsvps/${r.id}/record`, { stamps: got.stamps })).json()).toMatchObject({ ok: true, amount: 150 });
+  });
 });

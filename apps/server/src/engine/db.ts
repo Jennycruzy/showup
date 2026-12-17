@@ -133,6 +133,12 @@ create table if not exists proofs (
   preimage text not null,
   created integer not null
 );
+-- Salts of the guests we run ourselves (OURS), so their stamps can be shown on the judge page. Never served raw.
+create table if not exists ours_salts (
+  rsvp text primary key references rsvps(id),
+  event text not null,
+  salt text not null
+);
 create table if not exists host_tasks (
   id integer primary key autoincrement,
   host text not null references hosts(id),
