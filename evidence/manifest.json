@@ -11,6 +11,7 @@
   "hostopen-testnet.json": "3f1728d7055cccfa8964c5c1ef19e05f0eaa8fd2b18740990ed913f540a2819d",
   "hostpayout-testnet.json": "315150704cb77a4a96ffe9e712dac21ff629fbc5cf6a4045d7dd50a06b014737",
   "judge-testnet.json": "1fb22363213af2c769a1459c0de81f49e286ddda5839e7ef0ab4c50681a57f8c",
+  "lightning-lane.json": "1cc4b074153eda980b25db4090ccdd1d63872fa35c601aafafc6609e2809c111",
   "luma-import.json": "31c7567ad0bfdd847e3c313c39da85b70f94226881ecb5cc8822baf3c855f290",
   "many-wallets-devnet.json": "70b20ba22f9d12cb417e4e630c3e302441f2c075b37437b04f47439542b67fe2",
   "payout-10-after-testnet.json": "3ff51bfa42f9a80ecca63e8271f1bcdce885e1d4dd17a8243ba6873e9e81374d",

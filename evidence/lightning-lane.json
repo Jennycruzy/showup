@@ -1,0 +1,193 @@
+{
+  "lane": "Lightning test lane",
+  "what": "A guest with only a Lightning wallet locks a SHOWUP deposit through Fiber cross-chain hub (CCH). Bitcoin side: private regtest network. CKB side: local CKB network. Fiber CCH pairs a CKB devnet invoice with a regtest Lightning invoice and a CKB testnet invoice with a Bitcoin testnet one.",
+  "fiber": "fnn 0.11.0-rc2",
+  "lnd": "0.18.5-beta",
+  "bitcoind": "28.1",
+  "runs": [
+    {
+      "lane": "Lightning test lane",
+      "bitcoin": "private regtest network",
+      "ckb": "local CKB network (devnet)",
+      "asset": "wrapped BTC as a simple UDT on the local network (1 unit = 1 sat)",
+      "amountSats": 10000,
+      "startedAt": "2026-12-17T22:16:10.906Z",
+      "guestLightningSatsBefore": 200000,
+      "locks": [
+        {
+          "label": "guest came",
+          "hostInvoice": "Received",
+          "lockMs": 425,
+          "cchOrder": {
+            "amountSats": 10130,
+            "feeSats": 130,
+            "expirySeconds": 129600
+          }
+        },
+        {
+          "label": "guest did not come",
+          "hostInvoice": "Received",
+          "lockMs": 414,
+          "cchOrder": {
+            "amountSats": 10130,
+            "feeSats": 130,
+            "expirySeconds": 129600
+          }
+        }
+      ],
+      "guestLightningWhileLocked": {
+        "came": "IN_FLIGHT",
+        "noShow": "IN_FLIGHT",
+        "satsDelta": -20260
+      },
+      "releaseNeededHubCancel": false,
+      "release": {
+        "guestLightningPayment": "FAILED",
+        "msFromDoorToSatsBack": 290,
+        "payResult": {
+          "ok": false,
+          "out": "[lncli] FAILED\n"
+        }
+      },
+      "claim": {
+        "guestLightningPayment": "SUCCEEDED",
+        "ms": 55,
+        "payResult": {
+          "ok": true
+        },
+        "hostInvoice": "Paid"
+      },
+      "guestLightningSatsAfter": 189870,
+      "guestPaidOnlyTheNoShow": 10130,
+      "cchOrders": {
+        "came": "Failed",
+        "noShow": "Success"
+      },
+      "passed": true,
+      "finishedAt": "2026-12-17T22:16:14.620Z"
+    },
+    {
+      "lane": "Lightning test lane",
+      "bitcoin": "private regtest network",
+      "ckb": "local CKB network (devnet)",
+      "asset": "wrapped BTC as a simple UDT on the local network (1 unit = 1 sat)",
+      "amountSats": 10000,
+      "startedAt": "2026-12-17T22:16:24.992Z",
+      "guestLightningSatsBefore": 189870,
+      "locks": [
+        {
+          "label": "guest came",
+          "hostInvoice": "Received",
+          "lockMs": 419,
+          "cchOrder": {
+            "amountSats": 10130,
+            "feeSats": 130,
+            "expirySeconds": 129600
+          }
+        },
+        {
+          "label": "guest did not come",
+          "hostInvoice": "Received",
+          "lockMs": 418,
+          "cchOrder": {
+            "amountSats": 10130,
+            "feeSats": 130,
+            "expirySeconds": 129600
+          }
+        }
+      ],
+      "guestLightningWhileLocked": {
+        "came": "IN_FLIGHT",
+        "noShow": "IN_FLIGHT",
+        "satsDelta": -20260
+      },
+      "releaseNeededHubCancel": false,
+      "release": {
+        "guestLightningPayment": "FAILED",
+        "msFromDoorToSatsBack": 281,
+        "payResult": {
+          "ok": false,
+          "out": "[lncli] FAILED\n"
+        }
+      },
+      "claim": {
+        "guestLightningPayment": "SUCCEEDED",
+        "ms": 299,
+        "payResult": {
+          "ok": true
+        },
+        "hostInvoice": "Paid"
+      },
+      "guestLightningSatsAfter": 179740,
+      "guestPaidOnlyTheNoShow": 10130,
+      "cchOrders": {
+        "came": "Failed",
+        "noShow": "Success"
+      },
+      "passed": true,
+      "finishedAt": "2026-12-17T22:16:28.916Z"
+    },
+    {
+      "lane": "Lightning test lane",
+      "bitcoin": "private regtest network",
+      "ckb": "local CKB network (devnet)",
+      "asset": "wrapped BTC as a simple UDT on the local network (1 unit = 1 sat)",
+      "amountSats": 10000,
+      "startedAt": "2026-12-17T22:16:28.989Z",
+      "guestLightningSatsBefore": 179740,
+      "locks": [
+        {
+          "label": "guest came",
+          "hostInvoice": "Received",
+          "lockMs": 415,
+          "cchOrder": {
+            "amountSats": 10130,
+            "feeSats": 130,
+            "expirySeconds": 129600
+          }
+        },
+        {
+          "label": "guest did not come",
+          "hostInvoice": "Received",
+          "lockMs": 426,
+          "cchOrder": {
+            "amountSats": 10130,
+            "feeSats": 130,
+            "expirySeconds": 129600
+          }
+        }
+      ],
+      "guestLightningWhileLocked": {
+        "came": "IN_FLIGHT",
+        "noShow": "IN_FLIGHT",
+        "satsDelta": -20260
+      },
+      "releaseNeededHubCancel": false,
+      "release": {
+        "guestLightningPayment": "FAILED",
+        "msFromDoorToSatsBack": 294,
+        "payResult": {
+          "ok": false,
+          "out": "[lncli] FAILED\n"
+        }
+      },
+      "claim": {
+        "guestLightningPayment": "SUCCEEDED",
+        "ms": 299,
+        "payResult": {
+          "ok": true
+        },
+        "hostInvoice": "Paid"
+      },
+      "guestLightningSatsAfter": 169610,
+      "guestPaidOnlyTheNoShow": 10130,
+      "cchOrders": {
+        "came": "Failed",
+        "noShow": "Success"
+      },
+      "passed": true,
+      "finishedAt": "2026-12-17T22:16:32.892Z"
+    }
+  ],
+  "passed": 3
+}

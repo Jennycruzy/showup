@@ -18,6 +18,8 @@ const cheatLocal = JSON.parse(readFileSync(join(root, "evidence", "cheat-devnet.
 const many = JSON.parse(readFileSync(join(root, "evidence", "many-wallets-devnet.json"), "utf8"));
 const off = JSON.parse(readFileSync(join(root, "evidence", "engine-off-testnet.json"), "utf8"));
 const again = JSON.parse(readFileSync(join(root, "evidence", "proof-50-again-testnet.json"), "utf8"));
+const lane = JSON.parse(readFileSync(join(root, "evidence", "lightning-lane.json"), "utf8"));
+const luma = JSON.parse(readFileSync(join(root, "evidence", "luma-import.json"), "utf8"));
 const day = (iso) => iso.replace("T", " ").replace(/:\d\dZ$/, " UTC");
 const hours = (a, b) => `${Math.round((Date.parse(b) - Date.parse(a)) / 360000) / 10} h`;
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
@@ -77,6 +79,13 @@ const lines = [
   "",
   `Checked again ${day(off.checked_again.at)}, ${off.checked_again.hours_after_first_lock} hours after the first lock: none of the three had come back through the network. ${off.checked_again.what_happened}`,
 ];
+const laneLocks = lane.runs.flatMap((r) => r.locks.map((l) => l.lockMs));
+lines.push(
+  "",
+  `Lightning test lane (private regtest Bitcoin network and a local CKB network; Fiber's cross-chain hub in between), ${lane.runs.length} runs, ${lane.passed} passed: a guest with only a Lightning wallet locked each ${lane.runs[0].amountSats}-sat deposit in ${secs(median(laneLocks))} (middle of ${laneLocks.length}). Released at the door, the Lightning payment failed back to the guest ${secs(median(lane.runs.map((r) => r.release.msFromDoorToSatsBack)))} after the cancel, with no manual step at the hub. A no-show was claimed in ${secs(median(lane.runs.map((r) => r.claim.ms)))}. Each time the guest paid only the no-show: ${lane.runs[0].guestPaidOnlyTheNoShow} sats, of which ${lane.runs[0].locks[0].cchOrder.feeSats} sats was the hub's fee.`,
+  "",
+  `Filling a new event from a public Luma page: ${luma.read} of ${luma.pages} real event pages read (title, start and place), ${luma.withPlace} with a place.`,
+);
 const section = lines.join("\n");
 if (process.argv.includes("--write")) {
   const path = join(root, "README.md");
