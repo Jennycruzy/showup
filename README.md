@@ -135,6 +135,8 @@ Checked again 2026-12-16 03:13 UTC, 82.5 hours after the first lock: none of the
 
 Lightning test lane (private regtest Bitcoin network and a local CKB network; Fiber's cross-chain hub in between), 3 runs, 3 passed: a guest with only a Lightning wallet locked each 10000-sat deposit in 0.4 s (middle of 6). Released at the door, the Lightning payment failed back to the guest 0.3 s after the cancel, with no manual step at the hub. A no-show was claimed in 0.3 s. Each time the guest paid only the no-show: 10130 sats, of which 130 sats was the hub's fee.
 
+One event with 100 bookings on the test network, all 100 deposits paid at the same moment from 11 guest wallets of ours: 95 were locked, the middle one 236.5 s and the last 275.2 s after the payments went out. The 5 deposits that did not lock all went to one host receiving wallet, which stopped signing during the run (the network service reported a commitment nonce it had not published). The run was stopped before check-in, so no release or claim times are recorded for it.
+
 Filling a new event from a public Luma page: 12 of 12 real event pages read (title, start and place), 12 with a place.
 <!-- measured:end -->
 
