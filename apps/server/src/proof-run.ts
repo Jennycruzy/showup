@@ -4,6 +4,16 @@ import { eventTag, newSalt } from "@showup/engine";
 import { makeDoorPass } from "@showup/engine";
 import type { Engine } from "./engine/engine.js";
 
+/** How long one look at a lock may take before it counts as "not yet". */
+const LOOK_TIMEOUT_MS = 20_000;
+
+/** One look at a lock: false when it fails or takes longer than the limit. */
+function lookOnce(look: Promise<boolean>, timeoutMs: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), timeoutMs)));
+  return Promise.race([look.catch(() => false), late]).finally(() => clearTimeout(timer));
+}
+
 export interface ProofPayer {
   /** Pays one deposit invoice from a guest wallet of ours; several may be in flight at once. */
   pay(invoice: string): Promise<void>;
@@ -167,7 +177,8 @@ export class ProofRunner {
 
     // All deposits are paid at once, spread over our guest wallets.
     const lookMs = lookEveryMs(run.n);
-    const looks = Math.ceil((this.d.lockWaitMs ?? (run.n > MAX_PROOF ? 600_000 : 120_000)) / lookMs);
+    const lockWaitMs = this.d.lockWaitMs ?? (run.n > MAX_PROOF ? 600_000 : 120_000);
+    const looks = Math.ceil(lockWaitMs / lookMs);
     const paying = this.now();
     await Promise.all(
       run.rows.map(async (row, i) => {
@@ -177,8 +188,9 @@ export class ProofRunner {
           (error) => say(i, `pay result: refused after ${this.now() - paying} ms: ${String(error instanceof Error ? error.message : error).slice(0, 120)}`),
         );
         // The engine sees the lock when the host's wallet has taken the transfer.
-        for (let tries = 0; tries < looks; tries++) {
-          if (await engine.observeLock(row.rsvp).catch(() => false)) {
+        // The wait ends by the clock as well as by the count: a look at a wallet that no longer answers must not stretch the run.
+        for (let tries = 0; tries < looks && this.now() - paying < lockWaitMs; tries++) {
+          if (await lookOnce(engine.observeLock(row.rsvp), Math.min(LOOK_TIMEOUT_MS, lockWaitMs - (this.now() - paying)))) {
             row.lockMs = this.now() - paying;
             row.state = "locked";
             say(i, `lock seen after ${row.lockMs} ms`);
@@ -187,7 +199,7 @@ export class ProofRunner {
           await new Promise((resolve) => setTimeout(resolve, lookMs));
         }
         row.state = "not locked";
-        say(i, `no lock seen after ${this.now() - paying} ms (looked ${looks} times)`);
+        say(i, `no lock seen after ${this.now() - paying} ms`);
       }),
     );
     run.allLockedMs = this.now() - paying;

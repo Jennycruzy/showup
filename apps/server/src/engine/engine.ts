@@ -51,6 +51,8 @@ export interface EngineConfig {
   followUp?: { stepMs: number; maxMs: number };
   /** How long a call that records a decision waits for the nodes before it answers anyway. */
   answerWithinMs?: number;
+  /** How long one look at a host wallet may take before the engine treats it as "not yet". */
+  lookWithinMs?: number;
   /**
    * For the cheat-check test only. When on, a deposit at an event of ours that is released is settled to the host's wallet anyway, the way a dishonest
    * engine or host would, so the guest's wallet can be shown catching it. Never set on a server that holds anyone's real deposits.
@@ -75,17 +77,42 @@ export const holdsSpot = (s: RsvpState): boolean => !HOLDS_NO_SPOT.includes(s);
 const ASK_AGAIN_FIRST_MS = 10_000;
 const ASK_AGAIN_MAX_MS = 15 * 60_000;
 
+/**
+ * The node ports with a time limit on every look at a host wallet's invoice. A wallet that no longer answers then fails the look
+ * (each caller already treats a failed look as "not yet" or "waiting for the host") instead of holding up the keeper's pass for
+ * every other event. Reads the port at call time, so a port replaced later keeps the limit.
+ */
+function limitLooks(ports: NodePorts, ms: () => number): NodePorts {
+  return new Proxy(ports, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target) as unknown;
+      if (typeof value !== "function") return value;
+      if (prop !== "invoiceState" && prop !== "legExpiries") return value.bind(target);
+      return (hash: string) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("the host's wallet did not answer in time")), ms());
+        });
+        return Promise.race([(value as (h: string) => Promise<unknown>).call(target, hash), late]).finally(() => clearTimeout(timer));
+      };
+    },
+  });
+}
+
 export class Engine {
   private readonly now: () => number;
   private readonly newId: () => string;
   /** The sharing of no-show money among the people who came. */
   readonly payouts: Payouts;
 
+  readonly ports: NodePorts;
+
   constructor(
     readonly store: Store,
-    readonly ports: NodePorts,
+    ports: NodePorts,
     private readonly cfg: EngineConfig,
   ) {
+    this.ports = limitLooks(ports, () => this.cfg.lookWithinMs ?? 15_000);
     this.payouts = new Payouts(store);
     this.now = cfg.now ?? Date.now;
     this.newId = cfg.newId ?? (() => randomUUID());

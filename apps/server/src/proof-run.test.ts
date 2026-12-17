@@ -12,7 +12,7 @@ function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: str
   const net = new FakeNetwork();
   net.oursHosts.add("proof-host");
   const store = new Store(openDb(":memory:"));
-  const engine = new Engine(store, net, { sealKey: `0x${"07".repeat(32)}`, signKey: newSigningKey().secretKey, followUp: { stepMs: 1, maxMs: 0 }, answerWithinMs: 200 });
+  const engine = new Engine(store, net, { sealKey: `0x${"07".repeat(32)}`, signKey: newSigningKey().secretKey, followUp: { stepMs: 1, maxMs: 0 }, answerWithinMs: 200, lookWithinMs: 300 });
   engine.createHost({ id: "proof-host", name: "Proof host", doorPub: door.publicKey, ours: true });
   const paid: string[] = [];
   const slots: number[] = [];
@@ -77,6 +77,22 @@ describe("the stress proof", () => {
     expect(of(1)).toEqual(["invoice asked", "invoice got", "pay sent", "pay result: ok", "lock seen"]);
     expect(of(2).slice(0, 4)).toEqual(["invoice asked", "invoice got", "pay sent", "pay result: refused: no route to the host"]);
     expect(of(2).at(-1)).toMatch(/^no lock seen/);
+  }, 30_000);
+
+  it("ends the wait by the clock when a look at a host wallet never answers", async () => {
+    const lines: string[] = [];
+    const s = setup(2, undefined, { log: (l) => lines.push(l), refuse: 1 });
+    const ports = (s.engine as unknown as { ports: { invoiceState: (h: string) => Promise<unknown> } }).ports;
+    const look = ports.invoiceState.bind(ports);
+    let first = "";
+    ports.invoiceState = (h: string) => ((first ||= h) === h ? new Promise(() => undefined) : look(h));
+    const started = Date.now();
+    const run = s.runner.start(4, { admin: true });
+    for (let i = 0; i < 300 && !lines.some((l) => /deposit 1 .*no lock seen/.test(l)); i++) await new Promise((r) => setTimeout(r, 50));
+    s.stop();
+    // The wait is 1.5 s; the look that never answers does not stretch it.
+    expect(Date.now() - started).toBeLessThan(6_000);
+    expect(s.runner.get(run.id)!.rows[0]!.state).toBe("not locked");
   }, 30_000);
 
   it("locks all deposits at once, releases half at the door and claims the rest, and times each", async () => {
