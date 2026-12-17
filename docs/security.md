@@ -13,13 +13,21 @@
 
 Our server follows the published rule. If it ever breaks it, your phone holds the proof and anyone can check it.
 
-Our server holds the secret that pays a no-show deposit to the host, and gives it out only by the published rule. Our server could break that rule: a bug, a break-in, or someone running it working with a host. If that ever happens, your phone holds a signed release receipt and the proof that the deposit was taken anyway, and one tap puts both on the host's public record for anyone to check. Your phone also keeps the door pass the host's own device signed when you checked in, so a check-in our server ignored is provable too. If our server disappears, a lock nobody resolves goes back to your wallet when it times out, which took up to about 13 days in our test-network measurements.
+Our server holds the secret that pays a no-show deposit to the host, and gives it out only by the published rule. Our server could break that rule: a bug, a break-in, or someone running it working with a host. If that ever happens, your phone holds a signed release receipt and the proof that the deposit was taken anyway, and one tap puts both on the host's public record for anyone to check. Your phone also keeps the door pass the host's own device signed when you checked in, so a check-in our server ignored is provable too. If our server disappears, a lock nobody resolves times out and goes back to your wallet, which took up to about 13 days in our test-network measurements, as long as your wallet is opened before the network node's safety deadline for that lock. See "After a forced close" below.
+
+## After a forced close
+
+If a lock is still open close to the network node's safety deadline and the guest's wallet has not been opened to sign, the node closes the guest's channel by force to protect the money. The money then sits on the chain in the closing transaction's output. To move it into the guest's address, the node asks the guest's wallet to sign one more step (a watchtower request). The wallet library we use (fiber-lsp-sdk 0.1.1) does not answer that request yet, so after a forced close the money stays in that output; we have not seen it reach the guest's address.
+
+What we measured: one guest wallet kept closed for 3.5 days on the test network. The node closed its channel by force at 2026-12-16 03:14 UTC. The output's one-epoch delay passed about four hours later. The node asked the wallet to sign ten times, got no answer, and backed off. The money was still in the output on the chain.
+
+How we keep this rare: a lock lasts 24 hours by default, the engine resolves every lock at the door or when the grace time after the start ends, long before the deadline, and the keeper warns 12 hours before any deadline. The guest's page asks the guest to open the wallet before the time it shows.
 
 ## The one rule about cancelling
 
 The engine never cancels a deposit at the LSP while the host's wallet has not yet taken the guest's transfer. A host's wallet refuses a transfer for an invoice that was already cancelled and stops with an error. So the host's wallet takes the transfer first and cancels after it. Tests: `apps/server/src/engine/engine.test.ts` ("the host's wallet is closed").
 
-A guest's refund therefore waits for the host's wallet to open when the host's wallet is closed. The guest's page says so, and shows the time by which the refund is due back. A wallet that is closed at that time takes the money back when it is opened; in our test of a deposit that nobody resolved and a wallet that stayed closed, the money was still on the chain, not yet in the guest's address, five hours after the channel was closed. The host's public page shows how many refunds wait on that host and for how long.
+A guest's refund therefore waits for the host's wallet to open when the host's wallet is closed. The guest's page says so, and shows the time by which the refund is due back. A wallet that is opened before the network node's safety deadline takes the money back when it is opened. If it stays closed past that deadline, see "After a forced close" above. The host's public page shows how many refunds wait on that host and for how long.
 
 ## Threats and answers
 
