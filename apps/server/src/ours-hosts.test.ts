@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FiberRpc } from "@showup/fiber";
-import { IDLE_AFTER_MS, OursHosts, type OursWallet } from "./ours-hosts.js";
+import { IDLE_AFTER_MS, OursHosts, walletFromPerson, type OursWallet } from "./ours-hosts.js";
 
 function fakeWallet(log: string[]): OursWallet {
   return {
@@ -109,5 +109,13 @@ describe("wallets nobody is using", () => {
     expect(log).toEqual(["invoice:0x1", "slow", "slow"]);
     await hosts.settle("ours", "0x1", "0xs");
     expect(log).toEqual(["invoice:0x1", "slow", "slow", "fast", "settle:0x1"]);
+  });
+});
+
+describe("a wallet that has stopped", () => {
+  it("refuses to make an invoice, so the deposit goes to another wallet", async () => {
+    const person = { paused: () => true, client: { createInvoice: async () => ({ invoice: "inv" }) }, token: "t", tenantId: "x", channelId: "c" };
+    const wallet = walletFromPerson(person as never, "http://node");
+    await expect(wallet.makeInvoice("0x1", 2, 1000)).rejects.toThrow(/stopped/);
   });
 });

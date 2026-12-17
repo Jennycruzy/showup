@@ -210,7 +210,7 @@ const shutDown = () => {
     // A decision is written before it is carried out, so stopping here loses nothing: the keeper finishes it after the start.
     await app.close().catch(() => undefined);
     // The wallets we run are written to disk before the process ends: a wallet that stops behind the network service cannot sign again.
-    await Promise.race([Promise.all([oursHosts.flush(), ...proofPersons.map((p) => p.save().catch(() => undefined))]), new Promise((resolve) => setTimeout(resolve, 8000))]);
+    await Promise.race([Promise.all([oursHosts.flush(), ...proofPersons.map((p) => p.save().catch(() => undefined))]), new Promise((resolve) => setTimeout(resolve, 45_000))]);
     process.exit(0);
   })();
 };

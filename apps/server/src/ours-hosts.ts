@@ -27,6 +27,8 @@ export const IDLE_AFTER_MS = 45_000;
 export function walletFromPerson(person: Person, lspRpcUrl: string): OursWallet {
   return {
     async makeInvoice(hash, amountCkb, finalDeltaMs) {
+      // A wallet that has stopped cannot take the payment: say so now, so the deposit goes to another wallet.
+      if (person.paused()) throw new Error("This wallet has stopped and cannot take a payment.");
       const made = await person.client.createInvoice({ channelId: person.channelId, amount: BigInt(amountCkb) * CKB, paymentHash: hash as `0x${string}`, expirySeconds: 3600 * 24 * 6, finalTlcExpiryDeltaMs: finalDeltaMs });
       return made.invoice;
     },
