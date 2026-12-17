@@ -1,0 +1,615 @@
+{
+  "run": "p-mxs3kbpr",
+  "network": "CKB testnet",
+  "label": "OURS",
+  "booked": 100,
+  "depositCkb": 2,
+  "startedAt": 1797544467279,
+  "locked": 95,
+  "lockMsMiddle": 236482,
+  "lockMsSlowest": 275165,
+  "notLocked": 5,
+  "why": "The 5 deposits that did not lock all went to one host receiving wallet, which stopped signing during the run (the network service reported a commitment nonce it had not published). The run was stopped before check-in, so no release or claim times are recorded for it.",
+  "rows": [
+    {
+      "n": 1,
+      "plan": "come",
+      "lockMs": 112676,
+      "state": "locked"
+    },
+    {
+      "n": 2,
+      "plan": "no-show",
+      "lockMs": 207817,
+      "state": "locked"
+    },
+    {
+      "n": 3,
+      "plan": "come",
+      "lockMs": 205337,
+      "state": "locked"
+    },
+    {
+      "n": 4,
+      "plan": "no-show",
+      "lockMs": 44791,
+      "state": "locked"
+    },
+    {
+      "n": 5,
+      "plan": "come",
+      "lockMs": 48875,
+      "state": "locked"
+    },
+    {
+      "n": 6,
+      "plan": "no-show",
+      "lockMs": 48875,
+      "state": "locked"
+    },
+    {
+      "n": 7,
+      "plan": "come",
+      "lockMs": 112676,
+      "state": "locked"
+    },
+    {
+      "n": 8,
+      "plan": "no-show",
+      "lockMs": 205337,
+      "state": "locked"
+    },
+    {
+      "n": 9,
+      "plan": "come",
+      "lockMs": 205336,
+      "state": "locked"
+    },
+    {
+      "n": 10,
+      "plan": "no-show",
+      "lockMs": 44789,
+      "state": "locked"
+    },
+    {
+      "n": 11,
+      "plan": "come",
+      "lockMs": 44791,
+      "state": "locked"
+    },
+    {
+      "n": 12,
+      "plan": "no-show",
+      "lockMs": 102823,
+      "state": "locked"
+    },
+    {
+      "n": 13,
+      "plan": "come",
+      "lockMs": 102878,
+      "state": "locked"
+    },
+    {
+      "n": 14,
+      "plan": "no-show",
+      "lockMs": 99721,
+      "state": "locked"
+    },
+    {
+      "n": 15,
+      "plan": "come",
+      "lockMs": null,
+      "state": "not locked"
+    },
+    {
+      "n": 16,
+      "plan": "no-show",
+      "lockMs": 102823,
+      "state": "locked"
+    },
+    {
+      "n": 17,
+      "plan": "come",
+      "lockMs": 99721,
+      "state": "locked"
+    },
+    {
+      "n": 18,
+      "plan": "no-show",
+      "lockMs": 99721,
+      "state": "locked"
+    },
+    {
+      "n": 19,
+      "plan": "come",
+      "lockMs": 147686,
+      "state": "locked"
+    },
+    {
+      "n": 20,
+      "plan": "no-show",
+      "lockMs": 216543,
+      "state": "locked"
+    },
+    {
+      "n": 21,
+      "plan": "come",
+      "lockMs": 261896,
+      "state": "locked"
+    },
+    {
+      "n": 22,
+      "plan": "no-show",
+      "lockMs": 261896,
+      "state": "locked"
+    },
+    {
+      "n": 23,
+      "plan": "come",
+      "lockMs": 268881,
+      "state": "locked"
+    },
+    {
+      "n": 24,
+      "plan": "no-show",
+      "lockMs": 175405,
+      "state": "locked"
+    },
+    {
+      "n": 25,
+      "plan": "come",
+      "lockMs": 216532,
+      "state": "locked"
+    },
+    {
+      "n": 26,
+      "plan": "no-show",
+      "lockMs": 216540,
+      "state": "locked"
+    },
+    {
+      "n": 27,
+      "plan": "come",
+      "lockMs": 274136,
+      "state": "locked"
+    },
+    {
+      "n": 28,
+      "plan": "no-show",
+      "lockMs": 275165,
+      "state": "locked"
+    },
+    {
+      "n": 29,
+      "plan": "come",
+      "lockMs": 274136,
+      "state": "locked"
+    },
+    {
+      "n": 30,
+      "plan": "no-show",
+      "lockMs": 170279,
+      "state": "locked"
+    },
+    {
+      "n": 31,
+      "plan": "come",
+      "lockMs": 221698,
+      "state": "locked"
+    },
+    {
+      "n": 32,
+      "plan": "no-show",
+      "lockMs": 219915,
+      "state": "locked"
+    },
+    {
+      "n": 33,
+      "plan": "come",
+      "lockMs": 182260,
+      "state": "locked"
+    },
+    {
+      "n": 34,
+      "plan": "no-show",
+      "lockMs": 221026,
+      "state": "locked"
+    },
+    {
+      "n": 35,
+      "plan": "come",
+      "lockMs": null,
+      "state": "not locked"
+    },
+    {
+      "n": 36,
+      "plan": "no-show",
+      "lockMs": 182260,
+      "state": "locked"
+    },
+    {
+      "n": 37,
+      "plan": "come",
+      "lockMs": 221741,
+      "state": "locked"
+    },
+    {
+      "n": 38,
+      "plan": "no-show",
+      "lockMs": 186285,
+      "state": "locked"
+    },
+    {
+      "n": 39,
+      "plan": "come",
+      "lockMs": 257351,
+      "state": "locked"
+    },
+    {
+      "n": 40,
+      "plan": "no-show",
+      "lockMs": 257351,
+      "state": "locked"
+    },
+    {
+      "n": 41,
+      "plan": "come",
+      "lockMs": 268831,
+      "state": "locked"
+    },
+    {
+      "n": 42,
+      "plan": "no-show",
+      "lockMs": 268831,
+      "state": "locked"
+    },
+    {
+      "n": 43,
+      "plan": "come",
+      "lockMs": 269250,
+      "state": "locked"
+    },
+    {
+      "n": 44,
+      "plan": "no-show",
+      "lockMs": 216536,
+      "state": "locked"
+    },
+    {
+      "n": 45,
+      "plan": "come",
+      "lockMs": 216515,
+      "state": "locked"
+    },
+    {
+      "n": 46,
+      "plan": "no-show",
+      "lockMs": 175405,
+      "state": "locked"
+    },
+    {
+      "n": 47,
+      "plan": "come",
+      "lockMs": 274136,
+      "state": "locked"
+    },
+    {
+      "n": 48,
+      "plan": "no-show",
+      "lockMs": 261896,
+      "state": "locked"
+    },
+    {
+      "n": 49,
+      "plan": "come",
+      "lockMs": 274136,
+      "state": "locked"
+    },
+    {
+      "n": 50,
+      "plan": "no-show",
+      "lockMs": 210637,
+      "state": "locked"
+    },
+    {
+      "n": 51,
+      "plan": "come",
+      "lockMs": 178637,
+      "state": "locked"
+    },
+    {
+      "n": 52,
+      "plan": "no-show",
+      "lockMs": 175405,
+      "state": "locked"
+    },
+    {
+      "n": 53,
+      "plan": "come",
+      "lockMs": 221698,
+      "state": "locked"
+    },
+    {
+      "n": 54,
+      "plan": "no-show",
+      "lockMs": 182260,
+      "state": "locked"
+    },
+    {
+      "n": 55,
+      "plan": "come",
+      "lockMs": null,
+      "state": "not locked"
+    },
+    {
+      "n": 56,
+      "plan": "no-show",
+      "lockMs": 221853,
+      "state": "locked"
+    },
+    {
+      "n": 57,
+      "plan": "come",
+      "lockMs": 182259,
+      "state": "locked"
+    },
+    {
+      "n": 58,
+      "plan": "no-show",
+      "lockMs": 225233,
+      "state": "locked"
+    },
+    {
+      "n": 59,
+      "plan": "come",
+      "lockMs": 257351,
+      "state": "locked"
+    },
+    {
+      "n": 60,
+      "plan": "no-show",
+      "lockMs": 257351,
+      "state": "locked"
+    },
+    {
+      "n": 61,
+      "plan": "come",
+      "lockMs": 268831,
+      "state": "locked"
+    },
+    {
+      "n": 62,
+      "plan": "no-show",
+      "lockMs": 268831,
+      "state": "locked"
+    },
+    {
+      "n": 63,
+      "plan": "come",
+      "lockMs": 268831,
+      "state": "locked"
+    },
+    {
+      "n": 64,
+      "plan": "no-show",
+      "lockMs": 216525,
+      "state": "locked"
+    },
+    {
+      "n": 65,
+      "plan": "come",
+      "lockMs": 178637,
+      "state": "locked"
+    },
+    {
+      "n": 66,
+      "plan": "no-show",
+      "lockMs": 216549,
+      "state": "locked"
+    },
+    {
+      "n": 67,
+      "plan": "come",
+      "lockMs": 274136,
+      "state": "locked"
+    },
+    {
+      "n": 68,
+      "plan": "no-show",
+      "lockMs": 274143,
+      "state": "locked"
+    },
+    {
+      "n": 69,
+      "plan": "come",
+      "lockMs": 274136,
+      "state": "locked"
+    },
+    {
+      "n": 70,
+      "plan": "no-show",
+      "lockMs": 253147,
+      "state": "locked"
+    },
+    {
+      "n": 71,
+      "plan": "come",
+      "lockMs": 248917,
+      "state": "locked"
+    },
+    {
+      "n": 72,
+      "plan": "no-show",
+      "lockMs": 250840,
+      "state": "locked"
+    },
+    {
+      "n": 73,
+      "plan": "come",
+      "lockMs": 250840,
+      "state": "locked"
+    },
+    {
+      "n": 74,
+      "plan": "no-show",
+      "lockMs": 236483,
+      "state": "locked"
+    },
+    {
+      "n": 75,
+      "plan": "come",
+      "lockMs": null,
+      "state": "not locked"
+    },
+    {
+      "n": 76,
+      "plan": "no-show",
+      "lockMs": 237980,
+      "state": "locked"
+    },
+    {
+      "n": 77,
+      "plan": "come",
+      "lockMs": 237980,
+      "state": "locked"
+    },
+    {
+      "n": 78,
+      "plan": "no-show",
+      "lockMs": 259676,
+      "state": "locked"
+    },
+    {
+      "n": 79,
+      "plan": "come",
+      "lockMs": 264656,
+      "state": "locked"
+    },
+    {
+      "n": 80,
+      "plan": "no-show",
+      "lockMs": 264656,
+      "state": "locked"
+    },
+    {
+      "n": 81,
+      "plan": "come",
+      "lockMs": 268831,
+      "state": "locked"
+    },
+    {
+      "n": 82,
+      "plan": "no-show",
+      "lockMs": 268889,
+      "state": "locked"
+    },
+    {
+      "n": 83,
+      "plan": "come",
+      "lockMs": 268831,
+      "state": "locked"
+    },
+    {
+      "n": 84,
+      "plan": "no-show",
+      "lockMs": 232467,
+      "state": "locked"
+    },
+    {
+      "n": 85,
+      "plan": "come",
+      "lockMs": 232239,
+      "state": "locked"
+    },
+    {
+      "n": 86,
+      "plan": "no-show",
+      "lockMs": 232239,
+      "state": "locked"
+    },
+    {
+      "n": 87,
+      "plan": "come",
+      "lockMs": 274136,
+      "state": "locked"
+    },
+    {
+      "n": 88,
+      "plan": "no-show",
+      "lockMs": 274136,
+      "state": "locked"
+    },
+    {
+      "n": 89,
+      "plan": "come",
+      "lockMs": 275165,
+      "state": "locked"
+    },
+    {
+      "n": 90,
+      "plan": "no-show",
+      "lockMs": 245816,
+      "state": "locked"
+    },
+    {
+      "n": 91,
+      "plan": "come",
+      "lockMs": 257351,
+      "state": "locked"
+    },
+    {
+      "n": 92,
+      "plan": "no-show",
+      "lockMs": 257351,
+      "state": "locked"
+    },
+    {
+      "n": 93,
+      "plan": "come",
+      "lockMs": 256189,
+      "state": "locked"
+    },
+    {
+      "n": 94,
+      "plan": "no-show",
+      "lockMs": 236482,
+      "state": "locked"
+    },
+    {
+      "n": 95,
+      "plan": "come",
+      "lockMs": null,
+      "state": "not locked"
+    },
+    {
+      "n": 96,
+      "plan": "no-show",
+      "lockMs": 237980,
+      "state": "locked"
+    },
+    {
+      "n": 97,
+      "plan": "come",
+      "lockMs": 237980,
+      "state": "locked"
+    },
+    {
+      "n": 98,
+      "plan": "no-show",
+      "lockMs": 251328,
+      "state": "locked"
+    },
+    {
+      "n": 99,
+      "plan": "come",
+      "lockMs": 264655,
+      "state": "locked"
+    },
+    {
+      "n": 100,
+      "plan": "no-show",
+      "lockMs": 264656,
+      "state": "locked"
+    }
+  ]
+}

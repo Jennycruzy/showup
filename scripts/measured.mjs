@@ -20,6 +20,7 @@ const off = JSON.parse(readFileSync(join(root, "evidence", "engine-off-testnet.j
 const again = JSON.parse(readFileSync(join(root, "evidence", "proof-50-again-testnet.json"), "utf8"));
 const lane = JSON.parse(readFileSync(join(root, "evidence", "lightning-lane.json"), "utf8"));
 const luma = JSON.parse(readFileSync(join(root, "evidence", "luma-import.json"), "utf8"));
+const hundred = JSON.parse(readFileSync(join(root, "evidence", "proof-100-testnet.json"), "utf8"));
 const day = (iso) => iso.replace("T", " ").replace(/:\d\dZ$/, " UTC");
 const hours = (a, b) => `${Math.round((Date.parse(b) - Date.parse(a)) / 360000) / 10} h`;
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
@@ -83,6 +84,8 @@ const laneLocks = lane.runs.flatMap((r) => r.locks.map((l) => l.lockMs));
 lines.push(
   "",
   `Lightning test lane (private regtest Bitcoin network and a local CKB network; Fiber's cross-chain hub in between), ${lane.runs.length} runs, ${lane.passed} passed: a guest with only a Lightning wallet locked each ${lane.runs[0].amountSats}-sat deposit in ${secs(median(laneLocks))} (middle of ${laneLocks.length}). Released at the door, the Lightning payment failed back to the guest ${secs(median(lane.runs.map((r) => r.release.msFromDoorToSatsBack)))} after the cancel, with no manual step at the hub. A no-show was claimed in ${secs(median(lane.runs.map((r) => r.claim.ms)))}. Each time the guest paid only the no-show: ${lane.runs[0].guestPaidOnlyTheNoShow} sats, of which ${lane.runs[0].locks[0].cchOrder.feeSats} sats was the hub's fee.`,
+  "",
+  `One event with ${hundred.booked} bookings on the test network, all ${hundred.booked} deposits paid at the same moment from 11 guest wallets of ours: ${hundred.locked} were locked, the middle one ${secs(hundred.lockMsMiddle)} and the last ${secs(hundred.lockMsSlowest)} after the payments went out. ${hundred.why}`,
   "",
   `Filling a new event from a public Luma page: ${luma.read} of ${luma.pages} real event pages read (title, start and place), ${luma.withPlace} with a place.`,
 );
