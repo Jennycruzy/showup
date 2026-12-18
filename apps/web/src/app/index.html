@@ -5,36 +5,52 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>SHOWUP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75,800;75,900;100,400;100,600&family=Spline+Sans+Mono:wght@400;600&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #fbfbf9; --ink: #16181d; --soft: #5b616e; --line: #dcdfe5; --card: #ffffff;
-      --brand: #1f5eff; --brand-ink: #ffffff; --locked: #b86b00; --released: #0b7d4b; --paid: #5b3fd1; --bad: #b3261e;
+      --bg: #FCFDF7; --ink: #10231C; --soft: #4E6157; --line: #D7DED3; --card: #ffffff;
+      --brand: #0F5C45; --brand-ink: #FCFDF7; --marker: #F4E54A; --locked: #9A5B00; --released: #0B7D4B; --paid: #5B3FD1; --bad: #B3261E;
       --radius: 14px; --step: 8px; color-scheme: light dark;
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      --display: "Archivo", system-ui, sans-serif; --mono: "Spline Sans Mono", ui-monospace, monospace;
+      font-family: var(--display); --ease: cubic-bezier(0.23, 1, 0.32, 1);
     }
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #101216; --ink: #eef0f4; --soft: #9aa1ae; --line: #2a2f39; --card: #181b21; --brand: #6c93ff; --brand-ink: #0a0e1a; --locked: #f0a93c; --released: #4cd38b; --paid: #a591ff; --bad: #ff8a80; }
+      :root { --bg: #0C1A15; --ink: #EAF5EE; --soft: #A3BDB0; --line: #24392F; --card: #12241D; --brand: #4CC79A; --brand-ink: #06140F; --locked: #F0A93C; --released: #4CD38B; --paid: #A591FF; --bad: #FF8A80; }
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.45; }
-    main { max-width: 520px; margin: 0 auto; padding: 16px; }
-    h1 { font-size: 1.5rem; margin: 8px 0 4px; line-height: 1.2; }
-    h2 { font-size: 1.05rem; margin: 20px 0 6px; }
+    body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .top { background: #0F5C45; color: #EAF5EE; background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 32px); }
+    .top nav { max-width: 520px; margin: 0 auto; padding: 0 16px; height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .top a { color: #EAF5EE; text-decoration: none; font-weight: 600; font-size: .9rem; }
+    .top .links { display: flex; gap: 16px; align-items: center; }
+    .top .links a:hover { text-decoration: underline; text-underline-offset: 4px; }
+    .top .logo { display: flex; align-items: center; gap: 8px; font: 900 21px/1 var(--display); font-stretch: 75%; letter-spacing: .01em; }
+    .logo i { width: 22px; height: 22px; border-radius: 6px; background: #F4E54A; display: grid; place-items: center; flex: none; }
+    .logo i::after { content: ""; width: 7px; height: 11px; border: 3px solid #0F5C45; border-top: 0; border-left: 0; transform: rotate(45deg) translate(-1px, -2px); }
+    main { max-width: 520px; margin: 0 auto; padding: 20px 16px 48px; }
+    h1 { font: 900 2.1rem/1 var(--display); font-stretch: 75%; text-transform: uppercase; letter-spacing: .005em; margin: 10px 0 8px; text-wrap: balance; }
+    h2 { font: 800 1.35rem/1.1 var(--display); font-stretch: 75%; text-transform: uppercase; margin: 22px 0 8px; }
     p { margin: 6px 0 12px; }
     .soft { color: var(--soft); }
-    .badge { display: inline-block; font-size: .75rem; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); margin-right: 6px; }
-    .badge.net { background: #ffcf4a; color: #231a00; border-color: transparent; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 12px 0; }
-    .big { font-size: 1.6rem; font-weight: 650; margin: 0; }
+    .badge { display: inline-block; font: 600 .72rem/1.6 var(--mono); padding: 2px 9px; border-radius: 6px; border: 1px solid var(--line); margin-right: 6px; }
+    .badge.net { background: #F4E54A; color: #231a00; border-color: transparent; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; margin: 12px 0; box-shadow: 0 1px 2px rgba(16,35,28,.05), 0 10px 24px -18px rgba(16,35,28,.35); }
+    .big { font: 900 2rem/1.05 var(--display); font-stretch: 75%; text-transform: uppercase; margin: 0; }
     .state-locked .big { color: var(--locked); }
     .state-released .big { color: var(--released); }
     .state-paid .big { color: var(--paid); }
-    button, .button { font: inherit; display: inline-block; width: 100%; padding: 14px; margin: 6px 0; border-radius: var(--radius); border: 1px solid var(--line); background: transparent; color: var(--ink); text-align: center; text-decoration: none; cursor: pointer; }
-    button.primary { background: var(--brand); color: var(--brand-ink); border-color: transparent; font-weight: 600; }
+    button, .button { font: inherit; font-weight: 600; display: inline-block; width: 100%; padding: 14px; margin: 6px 0; border-radius: 999px; border: 1.5px solid var(--line); background: transparent; color: var(--ink); text-align: center; text-decoration: none; cursor: pointer; transition: transform .1s var(--ease), border-color .2s var(--ease); }
+    button:active, .button:active { transform: scale(.97); }
+    @media (hover: hover) { button:not(:disabled):hover, .button:hover { border-color: var(--brand); } }
+    button.primary { background: var(--brand); color: var(--brand-ink); border-color: transparent; font-weight: 700; }
     button:disabled { opacity: .5; cursor: default; }
-    input { font: inherit; width: 100%; padding: 14px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card); color: var(--ink); margin: 6px 0; }
-    input.pin { letter-spacing: .5em; text-align: center; font-size: 1.4rem; }
-    select { font: inherit; width: 100%; padding: 14px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card); color: var(--ink); margin: 6px 0; }
+    button:focus-visible, .button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--marker); outline-offset: 2px; }
+    a { color: var(--brand); text-underline-offset: 3px; }
+    input { font: inherit; font-size: 16px; width: 100%; padding: 14px; border-radius: var(--radius); border: 1.5px solid var(--line); background: var(--card); color: var(--ink); margin: 6px 0; }
+    input.pin { letter-spacing: .5em; text-align: center; font: 600 1.4rem var(--mono); }
+    select { font: inherit; font-size: 16px; width: 100%; padding: 14px; border-radius: var(--radius); border: 1.5px solid var(--line); background: var(--card); color: var(--ink); margin: 6px 0; }
     label { display: block; margin-top: 8px; color: var(--soft); font-size: .9rem; }
     label.check { display: flex; gap: 10px; align-items: flex-start; color: var(--ink, inherit); }
     label.check input { width: auto; margin-top: 3px; flex: none; }
@@ -43,11 +59,13 @@
     .qr svg { width: 100%; height: auto; max-width: 340px; display: block; margin: 8px auto; background: #fff; padding: 10px; border-radius: var(--radius); }
     .bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
     .bar > div { height: 100%; background: var(--brand); transition: width .25s linear; }
-    @media (prefers-reduced-motion: reduce) { .bar > div { transition: none; } }
+    @media (max-width: 380px) { .top .links a.hide-s { display: none; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
     video { width: 100%; border-radius: var(--radius); }
   </style>
 </head>
 <body>
+  <header class="top"><nav aria-label="Main"><a class="logo" href="/"><i aria-hidden="true"></i>SHOWUP</a><div class="links"><a class="hide-s" href="/real">What is real</a><a href="/try">Try it</a><a href="/app/wallet">Wallet</a></div></nav></header>
   <main id="root"><p class="soft">Loading…</p></main>
   <script type="module" src="./app.ts"></script>
   <noscript><main><h1>SHOWUP</h1><p>This page needs JavaScript to open your wallet.</p></main></noscript>

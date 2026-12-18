@@ -5,48 +5,240 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>SHOWUP</title>
-  <meta name="description" content="RSVP deposits that are locked, not spent. Show up and your deposit is released the moment you scan. Test network.">
+  <meta name="description" content="RSVP deposits that are locked, not spent. Show up and scan: your deposit is back in your wallet in seconds. CKB test network, over Fiber.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75,800;75,900;100,400;100,600;100,700&family=Spline+Sans+Mono:wght@400;600&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #fbfbf9; --ink: #16181d; --soft: #5b616e; --line: #dcdfe5; --card: #ffffff; --brand: #1f5eff; --brand-ink: #ffffff; --net: #ffcf4a;
-      color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      --field: #0F5C45; --field-2: #0B4A37; --paper: #FCFDF7; --ink: #10231C; --muted: #46594F; --on: #EAF5EE; --on-muted: #B9D6C6;
+      --marker: #F4E54A; --red: #C8341F; --rule: #D7DED3;
+      --display: "Archivo", system-ui, sans-serif; --mono: "Spline Sans Mono", ui-monospace, monospace;
+      --ease: cubic-bezier(0.23, 1, 0.32, 1);
     }
-    @media (prefers-color-scheme: dark) { :root { --bg: #101216; --ink: #eef0f4; --soft: #9aa1ae; --line: #2a2f39; --card: #181b21; --brand: #6c93ff; --brand-ink: #0a0e1a; } }
-    * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.45; }
-    main { max-width: 560px; margin: 0 auto; padding: 24px 16px 48px; }
-    .net { display: inline-block; font-size: .75rem; padding: 2px 9px; border-radius: 99px; background: var(--net); color: #231a00; }
-    h1 { font-size: 1.7rem; line-height: 1.2; margin: 16px 0 8px; }
-    .soft { color: var(--soft); }
-    .button { display: block; width: 100%; padding: 14px; margin: 8px 0; border-radius: 14px; border: 1px solid var(--line); color: var(--ink); text-align: center; text-decoration: none; }
-    .button.primary { background: var(--brand); color: var(--brand-ink); border-color: transparent; font-weight: 600; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin: 12px 0; }
-    h2 { font-size: 1.05rem; margin: 24px 0 6px; }
-    a { color: var(--brand); }
+    * { box-sizing: border-box; min-width: 0; }
+    html, body { margin: 0; }
+    body { background: var(--paper); color: var(--ink); font: 17px/1.55 var(--display); overflow-x: clip; -webkit-font-smoothing: antialiased; }
+    a { color: inherit; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding-inline: 40px; }
+    .field { background: var(--field); color: var(--on); background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 32px); }
+    nav { display: flex; align-items: center; justify-content: space-between; height: 76px; gap: 16px; }
+    .logo { display: flex; align-items: center; gap: 10px; font: 900 23px/1 var(--display); font-stretch: 75%; letter-spacing: .01em; text-decoration: none; }
+    .logo i { width: 26px; height: 26px; border-radius: 7px; background: var(--marker); display: grid; place-items: center; flex: none; }
+    .logo i::after { content: ""; width: 8px; height: 13px; border: 3px solid var(--field); border-top: 0; border-left: 0; transform: rotate(45deg) translate(-1px, -2px); }
+    nav .links { display: flex; gap: 26px; align-items: center; }
+    nav a { text-decoration: none; font-weight: 600; font-size: 15px; }
+    nav a:not(.logo):not(.cta):hover { text-decoration: underline; text-underline-offset: 4px; }
+    .cta { background: var(--marker); color: var(--ink); padding: 11px 18px; border-radius: 999px; }
+    .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; min-height: min(calc(100vh - 76px), 720px); padding-block: 16px 64px; }
+    .net { display: inline-block; font: 600 13px/1 var(--mono); color: var(--ink); background: var(--marker); padding: 7px 10px; border-radius: 6px; margin-bottom: 22px; }
+    h1 { font: 900 clamp(54px, 6.6vw, 104px)/.9 var(--display); font-stretch: 75%; letter-spacing: -.005em; margin: 0 0 22px; text-transform: uppercase; text-wrap: balance; }
+    h1 em { font-style: normal; color: var(--marker); }
+    .lede { max-width: 31em; color: var(--on-muted); margin: 0 0 30px; font-size: 19px; }
+    .lede b { color: var(--on); font-weight: 600; }
+    .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 26px; border-radius: 999px; font: 700 17px var(--display); text-decoration: none; transition: transform .1s var(--ease), box-shadow .2s var(--ease); }
+    .btn:active { transform: scale(.97); }
+    .btn.main { background: var(--marker); color: var(--ink); }
+    .btn.ghost { color: var(--on); box-shadow: inset 0 0 0 2px rgba(234,245,238,.4); }
+    .btn.dark { background: var(--field); color: var(--on); }
+    a:focus-visible, .btn:focus-visible { outline: 3px solid var(--marker); outline-offset: 3px; }
+    .paper a:focus-visible { outline-color: var(--field); }
+    .note { font: 400 14px/1.6 var(--mono); color: var(--on-muted); margin: 22px 0 0; }
+    .note b { color: var(--on); font-weight: 600; }
+
+    /* The ticket */
+    .stage { position: relative; display: grid; place-items: center; padding: 28px 0 72px; }
+    .ticket { position: relative; width: min(420px, 100%); background: var(--paper); color: var(--ink); border-radius: 18px; transform: rotate(2deg);
+      box-shadow: 0 2px 4px rgba(0,0,0,.18), 0 30px 60px -20px rgba(0,0,0,.55); font-family: var(--mono); }
+    .ticket .top { padding: 26px 28px 20px; }
+    .ticket h2 { font: 900 34px/.95 var(--display); font-stretch: 75%; text-transform: uppercase; margin: 0 0 14px; }
+    .row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); padding: 7px 0; border-bottom: 1px dashed var(--rule); }
+    .row b { color: var(--ink); font-weight: 600; }
+    .amt { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 14px; }
+    .amt span { font-size: 13px; color: var(--muted); }
+    .amt strong { font: 900 46px/1 var(--display); font-stretch: 75%; white-space: nowrap; }
+    .tear { position: relative; border-top: 2px dashed var(--rule); margin: 0 18px; }
+    .tear::before, .tear::after { content: ""; position: absolute; top: -15px; width: 28px; height: 28px; border-radius: 50%; background: var(--field); }
+    .tear::before { left: -33px; } .tear::after { right: -33px; }
+    .stub { display: flex; align-items: center; gap: 18px; padding: 20px 28px 24px; }
+    .qr { position: relative; width: 84px; height: 84px; flex: none; overflow: hidden; border-radius: 4px; }
+    .qr svg { display: block; width: 100%; height: 100%; }
+    .scan { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--red); box-shadow: 0 0 12px var(--red); opacity: 0; }
+    .stub p { margin: 0; font-size: 13px; color: var(--muted); }
+    .stub p b { display: block; color: var(--ink); font-size: 15px; }
+    .stamp { position: absolute; font: 900 30px/1 var(--display); font-stretch: 75%; text-transform: uppercase; letter-spacing: .02em; padding: 10px 14px;
+      border: 4px solid currentColor; border-radius: 10px; background: rgba(252,253,247,.94); transform: rotate(-8deg); opacity: 0; pointer-events: none; }
+    .stamp small { display: block; font: 600 12px/1.2 var(--mono); letter-spacing: 0; text-transform: none; margin-top: 4px; }
+    .stamp.locked { color: var(--field); top: -26px; right: -22px; }
+    .stamp.back { color: var(--red); bottom: -22px; left: -20px; }
+    .sample { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font: 400 12px/1.4 var(--mono); color: var(--on-muted); margin: 0; }
+    .line { opacity: 0; clip-path: inset(0 0 100% 0); }
+    .go .line { animation: print .26s var(--ease) forwards; }
+    .go .stamp.locked { animation: stamp .2s ease-out 1.9s forwards; }
+    .go .scan { animation: scan 1.1s ease-in-out 3s forwards; }
+    .go .stamp.back { animation: stamp .2s ease-out 4.2s forwards; }
+    @keyframes print { to { opacity: 1; clip-path: inset(0); } }
+    @keyframes stamp { 0% { opacity: 0; transform: scale(1.4) rotate(-12deg); } 80% { opacity: 1; transform: scale(1) rotate(-8deg); } 90% { transform: scale(1) rotate(-8deg) translateX(1px); } 100% { opacity: 1; transform: scale(1) rotate(-8deg); } }
+    @keyframes scan { 0% { opacity: 1; top: 0; } 50% { top: 81px; } 100% { opacity: 0; top: 0; } }
+    .reveal { opacity: 0; transform: translateY(12px); animation: in .7s var(--ease) forwards; }
+    .hero section > :nth-child(2) { animation-delay: .08s; } .hero section > :nth-child(3) { animation-delay: .16s; }
+    .hero section > :nth-child(4) { animation-delay: .24s; } .hero section > :nth-child(5) { animation-delay: .32s; }
+    @keyframes in { to { opacity: 1; transform: none; } }
+
+    /* Below the fold, on paper */
+    .paper { padding-block: clamp(72px, 9vw, 128px); }
+    .paper h2.sec { font: 900 clamp(38px, 4.4vw, 60px)/.95 var(--display); font-stretch: 75%; text-transform: uppercase; margin: 0 0 14px; max-width: 14em; text-wrap: balance; }
+    .paper .intro { color: var(--muted); max-width: 36em; margin: 0 0 48px; font-size: 19px; }
+    .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border-top: 3px solid var(--ink); }
+    .steps li { padding: 26px 28px 30px 0; border-right: 1px dashed var(--rule); }
+    .steps li + li { padding-left: 28px; }
+    .steps li:last-child { border-right: 0; }
+    .steps .n { font: 600 13px/1 var(--mono); color: var(--field); }
+    .steps h3 { font: 800 28px/1.05 var(--display); font-stretch: 75%; text-transform: uppercase; margin: 12px 0 10px; }
+    .steps p { margin: 0; color: var(--muted); }
+    .checks { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 56px; align-items: start; margin-top: clamp(72px, 9vw, 128px); }
+    .ledger { margin: 0; padding: 0; list-style: none; border-top: 3px solid var(--ink); font-family: var(--mono); }
+    .ledger li { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 20px; padding: 20px 0; border-bottom: 1px dashed var(--rule); }
+    .ledger .k { font-weight: 600; font-size: 13px; color: var(--field); text-transform: uppercase; letter-spacing: .04em; padding-top: 3px; }
+    .ledger .v { font-family: var(--display); color: var(--ink); }
+    .ledger .v b { font-weight: 700; }
+    .ledger .v a { color: var(--field); font-weight: 600; text-underline-offset: 3px; }
+    .count { font: 900 clamp(64px, 8vw, 112px)/.9 var(--display); font-stretch: 75%; color: var(--field); margin: 0; }
+    .count + p { margin: 6px 0 28px; color: var(--muted); }
+    footer { padding-block: 44px; }
+    footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; align-items: center; font-size: 15px; }
+    footer .links { display: flex; gap: 22px; flex-wrap: wrap; }
+    footer a { color: var(--on); text-decoration: none; font-weight: 600; }
+    footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
+    footer small { color: var(--on-muted); font: 400 13px var(--mono); }
+    @media (hover: hover) { .btn:hover { transform: translateY(-2px); } .btn:active { transform: scale(.97); } }
+
+    @media (max-width: 900px) {
+      .wrap { padding-inline: 20px; }
+      nav .links a:not(.cta) { display: none; }
+      .hero { grid-template-columns: 1fr; min-height: auto; gap: 24px; padding-block: 12px 40px; }
+      .ticket { transform: none; }
+      .stage { padding: 30px 6px 64px; }
+      .ticket .top { padding: 22px 18px 16px; } .stub { padding: 16px 18px 20px; gap: 14px; }
+      .ticket h2 { font-size: 28px; padding-right: 64px; } .amt { flex-wrap: wrap; } .amt strong { font-size: 38px; }
+      .stamp { font-size: 21px; padding: 7px 10px; border-width: 3px; } .stamp small { font-size: 10px; }
+      .stamp.locked { top: -30px; right: -4px; } .stamp.back { left: -4px; bottom: -18px; }
+      .tear::before { left: -27px; } .tear::after { right: -27px; } .qr { width: 72px; height: 72px; }
+      .steps { grid-template-columns: 1fr; }
+      .steps li, .steps li + li { padding: 22px 0; border-right: 0; border-bottom: 1px dashed var(--rule); }
+      .checks { grid-template-columns: 1fr; gap: 40px; }
+      .ledger li { grid-template-columns: 1fr; gap: 6px; }
+      .actions .btn { flex: 1 1 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .reveal, .line { opacity: 1; transform: none; clip-path: none; }
+      .stamp { opacity: 1; transform: rotate(-8deg); }
+    }
   </style>
 </head>
 <body>
-  <main>
-    <span class="net">CKB testnet</span>
-    <h1>RSVP deposits that are locked, not spent.</h1>
-    <p>Show up and your deposit is released the moment you scan, back in your wallet in seconds. Don't, and it is shared between the host and the people who came, even while your phone is off.</p>
-    <a class="button primary" href="/try">Try it in five minutes</a>
-    <a class="button" href="/proof">Lock 50 deposits at once</a>
-    <a class="button" href="/app/host/new">Host an event</a>
+  <header class="field">
+    <div class="wrap">
+      <nav aria-label="Main">
+        <a class="logo" href="/"><i aria-hidden="true"></i>SHOWUP</a>
+        <div class="links"><a href="#how">How it works</a><a href="/real">What is real</a><a href="/proof">The proof</a><a class="cta" href="/try">Try it</a></div>
+      </nav>
+      <main class="hero">
+        <section>
+          <span class="net reveal">CKB test network · over Fiber</span>
+          <h1 class="reveal">Locked, <em>not&nbsp;spent.</em></h1>
+          <p class="lede reveal">An RSVP deposit that never leaves your wallet. <b>Show up and scan: it is back in seconds.</b> Don't, and it goes to the host and the people who came, even while your phone is off.</p>
+          <div class="actions reveal"><a class="btn main" href="/try">Try it in five minutes</a><a class="btn ghost" href="/app/host/new">Host an event</a></div>
+          <p class="note reveal">Money back after a check-in: <b>1.7 s</b> in the middle of 22 check-ins on the test network.</p>
+        </section>
+        <section class="stage" aria-label="A sample ticket, from locked to checked in">
+          <div class="ticket">
+            <div class="top">
+              <h2 class="line" style="animation-delay:.2s">Builders Night</h2>
+              <div class="row line" style="animation-delay:.38s"><span>When</span><b>Thu 19:00</b></div>
+              <div class="row line" style="animation-delay:.5s"><span>Where</span><b>Lagos Hub</b></div>
+              <div class="row line" style="animation-delay:.62s"><span>Grace</span><b>30 min</b></div>
+              <div class="amt line" style="animation-delay:.8s"><span>Deposit, held in your wallet</span><strong>10 CKB</strong></div>
+            </div>
+            <div class="tear"></div>
+            <div class="stub line" style="animation-delay:1s">
+              <div class="qr" aria-hidden="true"><svg viewBox="0 0 21 21" shape-rendering="crispEdges" id="qr"></svg><div class="scan"></div></div>
+              <p><b>Door code</b>Changes every 30 s. Scan it at the door.</p>
+            </div>
+            <div class="stamp locked">Locked<small>not spent</small></div>
+            <div class="stamp back">Checked in<small>10 CKB back · 1.7 s</small></div>
+          </div>
+          <p class="sample">A sample ticket. The 1.7 s is measured on the test network.</p>
+        </section>
+      </main>
+    </div>
+  </header>
 
-    <h2>Three things you can check</h2>
-    <div class="card"><strong>Every payment is real.</strong> Each deposit is a payment on the CKB test network, sent over Fiber. The coins are test coins. <a href="/real">What is real here</a></div>
-    <div class="card"><strong>The past cannot be changed quietly.</strong> Each finished day of a host is hashed into a cell on the chain, and your browser can check it. <span id="days" class="soft"></span></div>
-    <div class="card"><strong>Our server follows the published rule. If it ever breaks it, your phone holds the proof and anyone can check it.</strong></div>
+  <section class="paper" id="how">
+    <div class="wrap">
+      <h2 class="sec">Your deposit waits in your own wallet.</h2>
+      <p class="intro">A no-show deposit usually means paying first and asking for a refund later. Here nothing is paid until the event is over: the deposit is a Fiber payment that is locked, and the published rule says when it is released or paid.</p>
+      <ol class="steps">
+        <li><span class="n">Step 1</span><h3>Hold a spot</h3><p>You book and your wallet locks the deposit to the host. It is locked, not spent. Taking it early breaks the published rule, and your phone keeps the proof.</p></li>
+        <li><span class="n">Step 2</span><h3>Scan at the door</h3><p>The host shows a code that changes every 30 seconds. You scan it, the lock is released, and the deposit is back in your wallet in seconds.</p></li>
+        <li><span class="n">Step 3</span><h3>Or don't come</h3><p>After the grace time the host takes it and shares half with the guests who came. Your phone can be off: the host's node settles it.</p></li>
+      </ol>
 
-    <p class="soft"><a href="/try">For judges</a> · <a href="/real">What is real</a> · <a href="/proof">The proof</a></p>
-  </main>
+      <div class="checks">
+        <div>
+          <h2 class="sec">Three things you can check yourself.</h2>
+          <ul class="ledger">
+            <li><span class="k">Real payments</span><span class="v"><b>Every deposit is a payment on the CKB test network, sent over Fiber.</b> The coins are test coins. <a href="/real">What is real here</a></span></li>
+            <li><span class="k">Kept record</span><span class="v"><b>The past cannot be changed quietly.</b> Each finished day of a host is hashed into a cell on the chain, and your browser can check it.</span></li>
+            <li><span class="k">Your proof</span><span class="v"><b>Our server follows the published rule.</b> If it ever breaks it, your phone holds the proof and anyone can check it. <a href="/proof">The proof</a></span></li>
+          </ul>
+        </div>
+        <div>
+          <p class="count"><span id="days">19</span> days</p>
+          <p>of host records written to the CKB test chain so far, each one checkable from your browser.</p>
+          <p class="count">50</p>
+          <p>deposits locked and settled at one event, in one click, on the test network.</p>
+          <a class="btn dark" href="/proof">Lock 50 deposits at once</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="field">
+    <div class="wrap">
+      <a class="logo" href="/"><i aria-hidden="true"></i>SHOWUP</a>
+      <div class="links"><a href="/try">For judges</a><a href="/real">What is real</a><a href="/proof">The proof</a><a href="/app/host/new">Host an event</a><a href="https://github.com/Jennycruzy/showup">Code</a></div>
+      <small>Runs on the CKB test network with test coins.</small>
+    </div>
+  </footer>
+
   <script>
-    fetch("/api/real").then((r) => r.json()).then((f) => {
-      const o = f.bookings || {};
-      const total = Object.values(o).reduce((s, c) => s + c.total, 0);
-      document.getElementById("days").textContent = f.recordDaysOnChain + " days on the chain so far; " + total + " bookings made here.";
-    }).catch(() => {});
+    {
+      // A small fixed door code drawing (decoration only; the real code is made by the host's door screen).
+      const qr = document.getElementById("qr");
+      const on = [];
+      const finder = (x, y) => { for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) { const edge = i === 0 || j === 0 || i === 6 || j === 6, core = i > 1 && i < 5 && j > 1 && j < 5; if (edge || core) on.push([x + i, y + j]); } };
+      finder(0, 0); finder(14, 0); finder(0, 14);
+      let s = 7;
+      for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) {
+        if ((x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12)) continue;
+        s = (s * 9301 + 49297) % 233280; if (s / 233280 > .52) on.push([x, y]);
+      }
+      qr.innerHTML = on.map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="#10231C"/>`).join("");
+      requestAnimationFrame(() => document.body.classList.add("go"));
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const days = document.getElementById("days");
+      fetch("/api/real").then((r) => r.json()).then((f) => {
+        const to = Number(f.recordDaysOnChain);
+        if (!Number.isFinite(to) || to < 1) return;
+        if (reduce) { days.textContent = String(to); return; }
+        const t0 = performance.now();
+        const step = (t) => { const k = Math.min(1, (t - t0) / 1000); days.textContent = String(Math.round(to * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+      }).catch(() => {});
+    }
   </script>
 </body>
 </html>
