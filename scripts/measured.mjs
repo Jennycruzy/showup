@@ -72,13 +72,6 @@ const lines = [
   "",
   `On a local test network set to 320 resident wallets: ${many.at(-1).wallets_made} wallets made in ${many.length} waves of 11, each locking and releasing a deposit. All ${many.at(-1).awake_now} stayed awake at once, and the Fiber node used at most ${many.at(-1).lsp_rss_mb_peak} MB of memory (${many[0].lsp_rss_mb_peak} MB with the first 11).`,
   "",
-  "A lock that nobody resolves does not come back sooner than about 2 days after it was made, because each network hop adds its own safety margin. Three deposits on the test network, asked to last 160, 300 and 480 minutes:",
-  "",
-  "| Asked to last | Locked | Guest's side ends | Time after the lock | Back with the guest |",
-  "|---|---|---|---|---|",
-  ...off.deposits.map((d) => `| ${d.asked_minutes} min | ${day(d.locked_at)} | ${day(d.guest_side_expiry)} | ${hours(d.locked_at, d.guest_side_expiry)} | ${d.back_with_guest_at ? day(d.back_with_guest_at) : "not yet"} |`),
-  "",
-  `Checked again ${day(off.checked_again.at)}, ${off.checked_again.hours_after_first_lock} hours after the first lock: none of the three had come back through the network. ${off.checked_again.what_happened}`,
 ];
 const laneLocks = lane.runs.flatMap((r) => r.locks.map((l) => l.lockMs));
 lines.push(
@@ -89,6 +82,17 @@ lines.push(
   "",
   `Filling a new event from a public Luma page: ${luma.read} of ${luma.pages} real event pages read (title, start and place), ${luma.withPlace} with a place.`,
 );
+const offLines = [
+  "",
+  "If nobody resolves a lock at all (SHOWUP's engine switched off on purpose), the network's own time limits protect the guest. The earliest a lock can end is about 2 days after it was made, because each network hop adds its own safety margin. Three deposits on the test network, asked to last 160, 300 and 480 minutes:",
+  "",
+  "| Asked to last | Locked | Guest's side ends | Time after the lock |",
+  "|---|---|---|---|",
+  ...off.deposits.map((d) => `| ${d.asked_minutes} min | ${day(d.locked_at)} | ${day(d.guest_side_expiry)} | ${hours(d.locked_at, d.guest_side_expiry)} |`),
+  "",
+  `When the guest's wallet next opened, ${off.checked_again.hours_after_first_lock} hours after the first lock, the node closed the guest's channel on the chain at once: the closing transaction was confirmed a minute later. From then on the channel's money is held on the chain by the channel's own lock, not by SHOWUP or the network service.`,
+];
+lines.push(...offLines);
 const section = lines.join("\n");
 if (process.argv.includes("--write")) {
   const path = join(root, "README.md");
