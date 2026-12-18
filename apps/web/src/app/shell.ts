@@ -140,7 +140,9 @@ export async function needWallet(title: string, role: Role = "guest"): Promise<B
         }
       };
     }
-    input.onkeydown = (e) => e.key === "Enter" && void submit();
+    input.onkeydown = (e) => {
+      if (e.key === "Enter") void submit();
+    };
     input.focus();
   });
 }
