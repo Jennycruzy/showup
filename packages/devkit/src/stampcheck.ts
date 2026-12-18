@@ -8,7 +8,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-const base = process.env.BASE_URL ?? "https://showup.38-49-216-59.sslip.io";
+const base = process.env.BASE_URL ?? "https://useshowup.space";
 const admin = process.env.ADMIN_KEY ?? "";
 const peopleDir = process.env.PEOPLE_DIR ?? "";
 if (!admin || !peopleDir) throw new Error("set ADMIN_KEY and PEOPLE_DIR");

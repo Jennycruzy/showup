@@ -8,7 +8,7 @@ import { finishRefund } from "@showup/wallet";
 import { Person } from "@showup/wallet/node";
 import { network } from "./lib.js";
 
-const base = process.env.BASE_URL ?? "https://showup.38-49-216-59.sslip.io";
+const base = process.env.BASE_URL ?? "https://useshowup.space";
 const eventId = process.env.EVENT ?? "";
 const dir = process.env.PEOPLE_DIR ?? "";
 if (!eventId || !dir) throw new Error("set EVENT and PEOPLE_DIR");

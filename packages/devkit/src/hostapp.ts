@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright";
 
-const base = process.env.BASE_URL ?? "https://showup.38-49-216-59.sslip.io";
+const base = process.env.BASE_URL ?? "https://useshowup.space";
 const shots = process.env.SHOTS ?? join(tmpdir(), "shots");
 const people = process.env.PEOPLE ?? join(tmpdir(), "people");
 mkdirSync(shots, { recursive: true, mode: 0o700 });

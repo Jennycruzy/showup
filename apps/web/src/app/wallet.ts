@@ -144,7 +144,12 @@ export class BrowserWallet {
   private async open() {
     const n = names(this.role);
     lap("open: start");
-    const net = parseNetwork(await api<NetworkJson>("/api/network"), `${location.origin}/api/chain-rpc`);
+    const json = await api<NetworkJson>("/api/network");
+    // The site answers on more than one address; the wallet always talks to the node through the address this page came from.
+    const here = (url: string, scheme: string) => `${scheme}//${location.host}${new URL(url).pathname}`;
+    json.fiberLsp.rpcUrl = here(json.fiberLsp.rpcUrl, location.protocol);
+    if (json.fiberLsp.wsUrl) json.fiberLsp.wsUrl = here(json.fiberLsp.wsUrl, location.protocol === "https:" ? "wss:" : "ws:");
+    const net = parseNetwork(json, `${location.origin}/api/chain-rpc`);
     const storage = new BrowserStorage({ name: n.db, onUnlock: () => this.password });
     const lsp = new fiberlsp({ storage, chain: chainProvider(net.funding.ckbRpcUrl, { cache: true }), onConfirm: () => true, ...WALLET_POLLING });
     lap("open: network read");

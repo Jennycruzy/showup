@@ -28,7 +28,7 @@ if [ ! -s /etc/showup/server.env ]; then
   {
     echo "PORT=8080"
     echo "HOST=127.0.0.1"
-    echo "PUBLIC_BASE_URL=https://showup.38-49-216-59.sslip.io"
+    echo "PUBLIC_BASE_URL=https://useshowup.space"
     echo "LSP_BISCUIT=$(cat "$KEYS/lsp-biscuit/operator.token")"
     echo "FAUCET_KEY_FILE=/opt/showup/keys/faucet.key"
     echo "WEB_DIR=/opt/showup/app/apps/web/dist"

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
-const base = process.env.BASE_URL ?? "https://showup.38-49-216-59.sslip.io";
+const base = process.env.BASE_URL ?? "https://useshowup.space";
 const steps: [string, RegExp, number][] = [
   ["1 Make wallet", /wallet made in this browser|wallet already here/, 10_000],
   ["2 Get test coins", /balance now \d+ CKB/, 180_000],

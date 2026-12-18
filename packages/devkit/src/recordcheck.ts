@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
-const base = process.env.BASE_URL ?? "https://showup.38-49-216-59.sslip.io";
+const base = process.env.BASE_URL ?? "https://useshowup.space";
 const host = process.env.HOST ?? "";
 if (!host) throw new Error("set HOST");
 const shots = process.env.SHOTS ?? join(tmpdir(), "shots");

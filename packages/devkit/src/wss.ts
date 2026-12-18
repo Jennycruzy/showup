@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import WebSocket from "ws";
 
-const [url = "wss://showup.38-49-216-59.sslip.io/lsp/ws", tokenFile] = process.argv.slice(2);
+const [url = "wss://useshowup.space/lsp/ws", tokenFile] = process.argv.slice(2);
 if (!tokenFile) {
   console.error("usage: wss.ts [url] <operator-token-file>");
   process.exit(2);

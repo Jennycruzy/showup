@@ -2,9 +2,9 @@
 
 RSVP deposits that are locked, not spent. Show up and your deposit is released the moment you scan, back in your wallet in seconds (1.7 s in the middle of 22 check-ins with the wallet open, about 10 s when the browser opens the wallet first, on the test network). Don't, and it is shared between the host and the people who came, even while your phone is off.
 
-[Live site](https://showup.38-49-216-59.sslip.io) · [Try it in five minutes](https://showup.38-49-216-59.sslip.io/try) · [What we found in the wallet library](docs/dx-findings.md)
+[Live site](https://useshowup.space) · [Try it in five minutes](https://useshowup.space/try) · [What we found in the wallet library](docs/dx-findings.md)
 
-Testnet build on Fiber's Hosted LSP. The money is test coins on the CKB test network. Nothing here is a pretend payment: [what is real](https://showup.38-49-216-59.sslip.io/real).
+Testnet build on Fiber's Hosted LSP. The money is test coins on the CKB test network. Nothing here is a pretend payment: [what is real](https://useshowup.space/real).
 
 ![The SHOWUP front page: a ticket stamped locked, then checked in](docs/images/landing.png)
 
@@ -14,10 +14,10 @@ Testnet build on Fiber's Hosted LSP. The money is test coins on the CKB test net
 
 | Path | Time | You need |
 |---|---|---|
-| [/try](https://showup.38-49-216-59.sslip.io/try) | 5 minutes | Nothing. A ready test wallet is handed to your browser |
-| [/proof](https://showup.38-49-216-59.sslip.io/proof) | 5 minutes | Nothing. Locks up to 50 deposits at once and times each step |
-| [/real](https://showup.38-49-216-59.sslip.io/real) | 1 minute | Nothing. What is real, what we run, what you must trust |
-| [/lightning](https://showup.38-49-216-59.sslip.io/lightning) | 1 minute | Nothing. Three recorded runs of a guest who holds only a Lightning wallet locking a deposit |
+| [/try](https://useshowup.space/try) | 5 minutes | Nothing. A ready test wallet is handed to your browser |
+| [/proof](https://useshowup.space/proof) | 5 minutes | Nothing. Locks up to 50 deposits at once and times each step |
+| [/real](https://useshowup.space/real) | 1 minute | Nothing. What is real, what we run, what you must trust |
+| [/lightning](https://useshowup.space/lightning) | 1 minute | Nothing. Three recorded runs of a guest who holds only a Lightning wallet locking a deposit |
 | A host's record, for example `/h/ours-pay10/record` | 1 minute | Nothing. "Verify" re-hashes a day in your browser and checks the cell on the chain |
 | `pnpm install && pnpm test && pnpm verify` | 3 minutes | Node 22 and pnpm. Checks the evidence, the numbers below and the record cell |
 
@@ -85,7 +85,7 @@ Each check-in gives the guest a stamp signed by our server: which host, when, an
 
 ## Guests who only hold Lightning
 
-A guest with a Lightning wallet and no CKB can lock a deposit too. Fiber's cross-chain hub turns their Lightning payment into a held Fiber payment to the host, with the same hash, so the same secret decides both: cancelled at the door, the Lightning payment fails and the sats go back; settled for a no-show, the same secret completes it. We ran it end to end on local networks (Bitcoin regtest with LND, and a local CKB network), three runs out of three: the numbers are under Measured, the runs at [/lightning](https://showup.38-49-216-59.sslip.io/lightning), and the setup in [ops/lightning-lane](ops/lightning-lane/setup.sh).
+A guest with a Lightning wallet and no CKB can lock a deposit too. Fiber's cross-chain hub turns their Lightning payment into a held Fiber payment to the host, with the same hash, so the same secret decides both: cancelled at the door, the Lightning payment fails and the sats go back; settled for a no-show, the same secret completes it. We ran it end to end on local networks (Bitcoin regtest with LND, and a local CKB network), three runs out of three: the numbers are under Measured, the runs at [/lightning](https://useshowup.space/lightning), and the setup in [ops/lightning-lane](ops/lightning-lane/setup.sh).
 
 ## Bring your event from Luma
 

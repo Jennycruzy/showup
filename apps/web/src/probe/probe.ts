@@ -46,6 +46,9 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
 
 async function open() {
   const json = await api<NetworkJson>("/api/network");
+  const here = (url: string, scheme: string) => `${scheme}//${location.host}${new URL(url).pathname}`;
+  json.fiberLsp.rpcUrl = here(json.fiberLsp.rpcUrl, location.protocol);
+  if (json.fiberLsp.wsUrl) json.fiberLsp.wsUrl = here(json.fiberLsp.wsUrl, location.protocol === "https:" ? "wss:" : "ws:");
   const net = parseNetwork(json, `${location.origin}/api/chain-rpc`);
   const storage = new BrowserStorage({ name: "wallet-check", onUnlock: () => "wallet-check-only" });
   const lsp = new fiberlsp({ storage, chain: chainProvider(net.funding.ckbRpcUrl, { cache: true }), onConfirm: () => true, pollIntervalMs: 700, webSocketPollIntervalMs: 5000 });

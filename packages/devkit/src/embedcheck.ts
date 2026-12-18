@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
-const base = process.env.BASE_URL ?? "https://showup.38-49-216-59.sslip.io";
+const base = process.env.BASE_URL ?? "https://useshowup.space";
 const shots = process.env.SHOTS ?? join(tmpdir(), "shots");
 mkdirSync(shots, { recursive: true, mode: 0o700 });
 const made = (await (await fetch(`${base}/api/judge/event`, { method: "POST" })).json()) as { id: string };

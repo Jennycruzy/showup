@@ -265,12 +265,15 @@ async function lockPage(rsvpId: string) {
     lap("lock: wallet ready");
     say("Asking the host for the deposit");
     let prep = await api(`/api/rsvps/${rsvpId}/prepare`, {});
-    for (let i = 0; i < 100 && !prep.invoice; i++) {
-      say(prep.hostMakesInvoice ? "Waiting for the host's wallet to open" : "Getting the deposit ready");
+    const askedAt = Date.now();
+    for (let i = 0; i < 40 && !prep.invoice; i++) {
+      const secs = Math.round((Date.now() - askedAt) / 1000);
+      const base = prep.hostMakesInvoice ? "Waiting for the host's wallet to open" : "Getting the deposit ready";
+      say(`${base} (${secs} s)${secs >= 30 ? ". This is taking longer than usual. Nothing has left your wallet." : ""}`);
       await sleep(3000);
       prep = await api(`/api/rsvps/${rsvpId}/prepare`, {});
     }
-    if (!prep.invoice) throw new Error("The host's wallet has not opened yet. Your spot is kept. Try again later.");
+    if (!prep.invoice) throw new Error("The host's side is not ready yet. Your spot is kept and nothing has left your wallet. Try again in a few minutes.");
     lap("lock: deposit prepared");
     say(`Locking ${ckb(amount)}`);
     await w.lock(prep.invoice);

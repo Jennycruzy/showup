@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { chromium, type BrowserContext } from "playwright";
 import { doorLink } from "../../../apps/web/src/app/logic.js";
 
-const base = process.env.BASE_URL ?? "https://showup.38-49-216-59.sslip.io";
+const base = process.env.BASE_URL ?? "https://useshowup.space";
 const admin = process.env.ADMIN_KEY ?? "";
 const hostId = process.env.HOST_ID ?? "";
 if (!admin || !hostId) throw new Error("set ADMIN_KEY and HOST_ID");

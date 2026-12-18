@@ -12,7 +12,7 @@ import { decodeCell, matches, type DayRecord } from "@showup/record";
 const root = join(import.meta.dirname, "..");
 const evidence = join(root, "evidence");
 const offline = process.argv.includes("--offline");
-const SITE = process.env.SITE ?? "https://showup.38-49-216-59.sslip.io";
+const SITE = process.env.SITE ?? "https://useshowup.space";
 const CKB_RPC = process.env.CKB_RPC_URL ?? "https://testnet.ckbapp.dev/";
 
 const sha = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");

@@ -9,7 +9,7 @@ import type { Hex } from "fiber-lsp-sdk";
 import { CKB, finishRefund, processHostTasks, rpcCall, type HostTask, type HostWallet } from "@showup/wallet";
 import { network, sleep, withPeopleList, type Person } from "./lib.js";
 
-const base = process.env.BASE_URL ?? "https://showup.38-49-216-59.sslip.io";
+const base = process.env.BASE_URL ?? "https://useshowup.space";
 const net = await network();
 const door = newSigningKey();
 const hostId = `real-${Date.now().toString(36)}`;

@@ -2,7 +2,7 @@
 # Puts the SHOWUP site in front of the services. Run as root. Touches only the SHOWUP site files.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-DOMAIN=showup.38-49-216-59.sslip.io
+DOMAIN=useshowup.space
 install -d -m 755 /var/www/showup
 if [ ! -s "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" ]; then
   install -m 644 "$HERE/showup.http.conf" /etc/nginx/sites-available/showup

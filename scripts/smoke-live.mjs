@@ -3,7 +3,7 @@
 // Exit code 0 only when every check passed.
 import { pathToFileURL } from "node:url";
 
-export const DEFAULT_SITE = "https://showup.38-49-216-59.sslip.io";
+export const DEFAULT_SITE = "https://useshowup.space";
 
 /** The checks, as data: where to ask and what a good answer looks like. */
 export const CHECKS = [

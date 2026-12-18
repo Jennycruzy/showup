@@ -1,13 +1,13 @@
 # API
 
-Base address: `https://showup.38-49-216-59.sslip.io`. Every answer is JSON. A refused call answers with `{ "error": CODE, "message": one plain sentence }`. Every money screen names the network: "CKB testnet".
+Base address: `https://useshowup.space`. Every answer is JSON. A refused call answers with `{ "error": CODE, "message": one plain sentence }`. Every money screen names the network: "CKB testnet".
 
 These calls need no sign-in:
 
 ```
-curl -s https://showup.38-49-216-59.sslip.io/api/health
-curl -s https://showup.38-49-216-59.sslip.io/api/network
-curl -s https://showup.38-49-216-59.sslip.io/.well-known/showup-engine.json
+curl -s https://useshowup.space/api/health
+curl -s https://useshowup.space/api/network
+curl -s https://useshowup.space/.well-known/showup-engine.json
 ```
 
 `/api/health` says whether the network service and the keeper are up (`keeper` is `ok`, `starting` or `stalled`). `/.well-known/showup-engine.json` holds the key that signs every release notice; a wallet checks each notice against it.
@@ -80,7 +80,7 @@ Every release (check-in, Arrived, Waive, cancel, event cancelled) is signed by t
 A host can make a key (`POST /api/hosts/{host}/api-key`, signed like the other host calls). It is shown once; making a new one replaces it.
 
 ```
-curl -s -X POST https://showup.38-49-216-59.sslip.io/api/v1/bookings \
+curl -s -X POST https://useshowup.space/api/v1/bookings \
   -H "authorization: Bearer sk_…" -H "content-type: application/json" \
   -d '{"event":"EVENT_ID","guestRef":"your-own-reference"}'
 ```
@@ -100,7 +100,7 @@ with the headers `x-showup-timestamp` and `x-showup-signature`. The signature is
 ## Embed
 
 ```
-<script src="https://showup.38-49-216-59.sslip.io/embed.js" data-event="EVENT_ID" async></script>
+<script src="https://useshowup.space/embed.js" data-event="EVENT_ID" async></script>
 ```
 
 puts a "Hold my spot with SHOWUP" button right after the tag. It opens the event page. `data-label` changes the words.

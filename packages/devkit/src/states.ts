@@ -7,7 +7,7 @@ import type { Hex } from "fiber-lsp-sdk";
 import { CKB, finishRefund } from "@showup/wallet";
 import { fundWallet, network, sleep, withPeopleList, type Person } from "./lib.js";
 
-const base = process.env.BASE_URL ?? "https://showup.38-49-216-59.sslip.io";
+const base = process.env.BASE_URL ?? "https://useshowup.space";
 const admin = process.env.ADMIN_KEY ?? "";
 if (!admin) throw new Error("set ADMIN_KEY");
 const net = await network();
