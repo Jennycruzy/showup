@@ -51,11 +51,23 @@ describe("saving a wallet", () => {
       });
       return this.saving;
     };
+    Object.assign(person, { lastSaveAt: 0 });
+    Person.SAVE_GAP_MS = 40;
     person.saveOnEveryChange();
     for (let i = 0; i < 20; i++) await storage.commit();
-    await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 150));
     expect(written.at(-1)).toBe(20);
     expect(written.length).toBeLessThanOrEqual(3);
+    // A steady stream of changes is written about once per gap, and the last change is always written.
+    written.length = 0;
+    for (let i = 0; i < 20; i++) {
+      await storage.commit();
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    await new Promise((r) => setTimeout(r, 150));
+    expect(written.at(-1)).toBe(40);
+    expect(written.length).toBeLessThanOrEqual(8);
+    Person.SAVE_GAP_MS = 1000;
   });
 });
 

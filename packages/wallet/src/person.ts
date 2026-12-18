@@ -197,16 +197,24 @@ export class Person {
     };
   }
 
-  /** One more copy after the one being written now; many changes in a row cost at most two writes. */
+  /** The least time between two copies of one wallet. A busy wallet changes many times a second, and each copy is its whole state. */
+  static SAVE_GAP_MS = 1000;
+  private lastSaveAt = 0;
+
+  /** One copy that takes in every change so far, written at most SAVE_GAP_MS after the last one began. */
   saveSoon(): void {
     if (this.saveQueued) return;
     this.saveQueued = true;
-    void this.saving
-      .then(() => {
-        this.saveQueued = false;
-        return this.save();
-      })
-      .catch((e) => console.error(`could not save ${this.name}:`, String(e)));
+    const wait = Math.max(0, this.lastSaveAt + Person.SAVE_GAP_MS - Date.now());
+    setTimeout(() => {
+      void this.saving
+        .then(() => {
+          this.saveQueued = false;
+          this.lastSaveAt = Date.now();
+          return this.save();
+        })
+        .catch((e) => console.error(`could not save ${this.name}:`, String(e)));
+    }, wait).unref?.();
   }
 
   /** True for an error that says nothing about the wallet itself: the network, a request that did not get through, or one that got no answer. */
