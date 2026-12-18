@@ -91,6 +91,22 @@ export function registerOursAdmin(app: FastifyInstance, engine: Engine, options:
     return makeDoorPass(ev.id, now(), secret);
   });
 
+  /** The guest list of an event we run, without a wallet: a judge sees the host's side of a test event. Labels and states only. */
+  app.get("/api/ours/events/:event/guests", async (req, reply) => {
+    const { event } = req.params as { event: string };
+    const ev = engine.store.event(event);
+    if (!ev || !options.keys.secret(ev.host)) return reply.code(404).send({ error: "BAD_REQUEST", message: "That request is not allowed." });
+    return {
+      guests: engine.store.rsvpsOf(event).map((r) => ({
+        id: r.id,
+        label: r.label,
+        state: r.state,
+        decision: r.pending_to,
+        refundWaiting: r.state === "locked" && !!r.pending_to?.startsWith("released"),
+      })),
+    };
+  });
+
   /** The "Arrived" tap for a guest of an event we run. */
   app.post("/api/ours/rsvps/:rsvp/arrived", async (req, reply) => {
     const r = engine.store.rsvp((req.params as { rsvp: string }).rsvp);

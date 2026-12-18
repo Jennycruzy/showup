@@ -205,7 +205,7 @@ export class BrowserWallet {
         const now = await client.listChannels();
         if (now.some((c) => !failed(c) && (opened ? c.ready : usable(c)))) return;
         if (!now.some((c) => !failed(c))) break; // every opening failed: start again
-        progress(`Setting up your wallet, once only (${waited} s)`);
+        progress(`Setting up your wallet, once only (${waited} s). This opens a payment channel on the CKB test network and usually takes 1 to 2 minutes.`);
         await new Promise((r) => setTimeout(r, 3000));
         if (waited >= 237) reopen = true; // nothing happened for four minutes: ask for a new opening
       }

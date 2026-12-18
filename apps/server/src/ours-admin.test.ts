@@ -77,6 +77,21 @@ describe("hosts we run", () => {
     expect(checkDoorPass(pass, "e1", s.engine.store.host("o1")!.door_pub, s.clock.now)).toBe("ok");
     expect((await s.app.inject({ url: "/api/ours/events/none/door" })).statusCode).toBe(404);
   });
+
+  it("show the guest list of an event we run without a wallet, and of no other event", async () => {
+    const s = setup();
+    await s.app.inject({ method: "POST", url: "/api/admin/ours/hosts", headers: admin, payload: { id: "o1", name: "Ours" } });
+    await s.app.inject({ method: "POST", url: "/api/admin/ours/hosts/o1/events", headers: admin, payload: { id: "e1", title: "T", start: T0 + 30 * HOUR, spots: 5, deposit: 10, graceMin: 1, freeCancelH: 0 } });
+    s.clock.now = T0 + 10 * HOUR;
+    s.engine.book("e1", "g1", "JUDGE");
+    const list = (await s.app.inject({ url: "/api/ours/events/e1/guests" })).json();
+    expect(list.guests).toHaveLength(1);
+    expect(list.guests[0]).toMatchObject({ label: "JUDGE", state: "booked" });
+    expect(Object.keys(list.guests[0]).sort()).toEqual(["decision", "id", "label", "refundWaiting", "state"]);
+    s.engine.createHost({ id: "h2", name: "Theirs", doorPub: newSigningKey().publicKey });
+    s.engine.createEvent({ id: "e2", host: "h2", title: "Theirs", place: "", start: T0 + 30 * HOUR, deposit: 10, spots: 5, grace_min: 1, free_cancel_h: 0, lock_window_h: 24, label: "PUBLIC" });
+    expect((await s.app.inject({ url: "/api/ours/events/e2/guests" })).statusCode).toBe(404);
+  });
 });
 
 describe("the judge path", () => {

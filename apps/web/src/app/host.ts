@@ -162,6 +162,8 @@ interface Guest {
 async function guestList(event: string) {
   const mine = currentGeneration();
   const ev = await api(`/api/events/${encodeURIComponent(event)}`);
+  const hostInfo = await api<{ ours: boolean }>(`/api/hosts/${encodeURIComponent(ev.host.id)}/public`).catch(() => ({ ours: false }));
+  if (hostInfo.ours) return oursGuestList(event, ev, mine);
   const w = await needWallet(ev.title, "host");
   if (mine !== currentGeneration()) return;
   show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p>Opening your wallet…</p></div>`);
@@ -210,11 +212,41 @@ async function guestList(event: string) {
   }
 }
 
-const row = (g: Guest, i: number) => {
+/** The host's side of an event we run (a judge's test event): our server holds this host's wallet, so no wallet is asked for. */
+async function oursGuestList(event: string, ev: Record<string, any>, mine: number) {
+  show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><p class="soft">${esc(clock(ev.start))}${ev.place ? ` · ${esc(ev.place)}` : ""}</p>
+    <div class="card"><p class="soft">This is the host's side. We run this host for judges: our server holds its wallet, so you need no wallet here. "Arrived" releases a guest's deposit as a host's own tap would.</p>
+      <a class="button primary" data-go href="/app/host/${encodeURIComponent(event)}/door">Show the door code</a></div>
+    <h2>No-show money</h2><div id="split" class="card soft">Shared once every deposit is decided.</div>
+    <h2>Guests</h2><div id="list" class="soft">Nobody yet.</div>`);
+  while (mine === currentGeneration()) {
+    try {
+      const { guests } = await api<{ guests: Guest[] }>(`/api/ours/events/${encodeURIComponent(event)}/guests`);
+      const sum = await api<Record<string, any>>(`/api/events/${encodeURIComponent(event)}/payouts`);
+      const splitEl = document.getElementById("split");
+      if (splitEl && sum.planned) splitEl.innerHTML = `${sum.attendees} came; ${sum.pool} CKB from no-shows, ${sum.each} CKB each.<br>Owed to guests: ${sum.owed} CKB · Sent: ${sum.sent} CKB · Paid: ${sum.paid} CKB`;
+      const el = document.getElementById("list");
+      if (!el) return;
+      el.innerHTML = guests.length === 0 ? "Nobody yet." : guests.map((g, i) => row(g, i, false)).join("");
+      guests.forEach((g, i) =>
+        document.getElementById(`arrived-${i}`)?.addEventListener("click", async (e) => {
+          (e.currentTarget as HTMLButtonElement).disabled = true;
+          await api(`/api/ours/rsvps/${encodeURIComponent(g.id)}/arrived`, {}).catch((error) => alert(failure(error)));
+        }),
+      );
+    } catch (error) {
+      const el = document.getElementById("list");
+      if (el) el.textContent = failure(error);
+    }
+    await sleep(2500);
+  }
+}
+
+const row = (g: Guest, i: number, canWaive = true) => {
   const words = stateWords(g.state, g.decision, g.refundWaiting);
   const open = g.state === "locked" && !g.decision;
   return `<div class="card"><p><span class="badge">${esc(g.label)}</span> <strong>${esc(words.title)}</strong></p>
-    ${open ? `<button class="primary" id="arrived-${i}">Arrived</button><button id="waive-${i}">Waive the deposit</button>` : ""}</div>`;
+    ${open ? `<button class="primary" id="arrived-${i}">Arrived</button>${canWaive ? `<button id="waive-${i}">Waive the deposit</button>` : ""}` : ""}</div>`;
 };
 
 async function act(w: BrowserWallet, id: string, event: string, g: Guest, what: "arrived" | "waive") {
