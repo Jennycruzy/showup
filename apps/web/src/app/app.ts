@@ -23,7 +23,15 @@ function trustedBlock(ev: Record<string, any>): string {
 }
 
 async function eventPage(event: string) {
-  const ev = await api(`/api/events/${encodeURIComponent(event)}`);
+  let ev: any;
+  try {
+    ev = await api(`/api/events/${encodeURIComponent(event)}`);
+  } catch {
+    show(`${header()}<h1>We can't find this event</h1>
+      <div class="card"><p>The link may be cut short or mistyped. Ask your host to send it again.</p>
+      <a class="button" href="/try">Try SHOWUP with a test event</a></div>`);
+    return;
+  }
   const mine = store.rsvps()[event];
   show(`${header(ev.label)}<h1>${esc(ev.title)}</h1>
     <p class="soft">${esc(clock(ev.start))}${ev.place ? ` · ${esc(ev.place)}` : ""}<br>Hosted by ${esc(ev.host.name)} · ${ev.bookingOpen === false ? "booking closed" : `${ev.spotsLeft} of ${ev.spots} spots left`}</p>
