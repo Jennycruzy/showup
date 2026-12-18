@@ -8,13 +8,22 @@ export function fromHex(value) {
     check(typeof value === 'string' && /^0x(?:0|[1-9a-f][0-9a-f]*)$/.test(value), 'CORRUPT_DATA', 'Invalid hexadecimal integer');
     return BigInt(value);
 }
+// One string per byte value, so turning a wallet's whole saved state into text is one lookup per byte
+// (it was an array of small strings joined at the end, most of a busy server's time when saving).
+const HEX = Array.from({ length: 256 }, (_, b) => b.toString(16).padStart(2, '0'));
 export function bytesToHex(value) {
-    return `0x${Array.from(value, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+    let out = '0x';
+    for (let i = 0; i < value.length; i++)
+        out += HEX[value[i]];
+    return out;
 }
 export function hexToBytes(value) {
     const s = value.startsWith('0x') ? value.slice(2) : value;
     check(/^(?:[0-9a-fA-F]{2})*$/.test(s), 'CORRUPT_DATA', 'Invalid hexadecimal bytes');
-    return Uint8Array.from(s.match(/../g) ?? [], (b) => parseInt(b, 16));
+    const out = new Uint8Array(s.length / 2);
+    for (let i = 0; i < out.length; i++)
+        out[i] = parseInt(s.slice(2 * i, 2 * i + 2), 16);
+    return out;
 }
 export function randomBytes(size = 32) {
     return crypto.getRandomValues(new Uint8Array(size));
