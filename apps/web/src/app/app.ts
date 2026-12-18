@@ -139,8 +139,10 @@ async function lockPage(rsvpId: string) {
   const ev = await api(`/api/events/${encodeURIComponent(r.event)}`);
   const amount: number = r.amount ?? ev.deposit;
   store.remember(r.event, rsvpId);
-  const lockedScreen = (view: Record<string, any>) => {
-    const w = stateWords(view.state, view.decision, view.refundWaiting);
+  const lockedScreen = (view: Record<string, any>, walletClosed = false) => {
+    const words = stateWords(view.state, view.decision, view.refundWaiting);
+    // A release is final on the host's side first; the money is back once the guest's own wallet takes it.
+    const w = walletClosed && view.state.startsWith("released") ? { title: "Released", body: "Open your wallet and the money comes back into it in a few seconds." } : words;
     const stateClass = view.state.startsWith("released") ? "released" : view.state.startsWith("claimed") ? "paid" : "locked";
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-${stateClass}"><p class="big">${esc(w.title)}</p><p>${esc(w.body)}</p>
       <p class="soft">${ckb(amount)} · ${esc(clock(ev.start))}</p></div>
@@ -165,6 +167,7 @@ async function lockPage(rsvpId: string) {
     void w.ready(() => undefined).then(() => cheatCheck(w)).catch(() => undefined);
     let known: string | undefined;
     let shown = "";
+    let firstLook = true;
     while (mine === currentGeneration()) {
       let v: Record<string, any>;
       try {
@@ -174,40 +177,71 @@ async function lockPage(rsvpId: string) {
         continue;
       }
       known = v.digest;
+      const sawItBegin = !firstLook;
+      firstLook = false;
       if (v.decision?.startsWith("released") || v.state.startsWith("released")) {
         const t0 = Date.now();
         lockedScreen({ ...v, state: "locked", decision: v.decision ?? "released" });
+        const slow = setTimeout(() => {
+          const card = document.querySelector(".card");
+          if (card && mine === currentGeneration()) card.insertAdjacentHTML("beforeend", `<p class="soft">Still taking it back: the network is slow right now. Your money was never spent. Keep this page open, or come back later and open your wallet.</p>`);
+        }, 15_000);
         try {
           // The receipt is checked and kept before the money is taken back.
           await keepReceipts(v.notices ?? []);
           await w.ready(() => undefined);
           if (await cheatCheck(w, 1)) return;
           await w.takeBack(v.hash);
+          clearTimeout(slow);
         } catch (error) {
+          clearTimeout(slow);
           show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card"><p class="err">${esc(failure(error))}</p></div>`);
           await cheatCheck(w);
           return;
         }
-        finish(v, ((Date.now() - t0) / 1000).toFixed(1));
+        finish(v, sawItBegin ? ((Date.now() - t0) / 1000).toFixed(1) : undefined);
         await keepStamp(rsvpId, r.event);
         if (v.state === "released_checkin" || v.decision === "released_checkin" || v.state === "released_shop" || v.decision === "released_shop") await shareWatch(w, rsvpId, ev, mine);
         return;
       }
-      if (v.state.startsWith("claimed") || v.decision?.startsWith("claimed") || v.state === "expired_unlocked") return lockedScreen(v);
+      // A no-show is final only once the host's wallet has taken it: until then keep watching, so the page moves on by itself.
+      if (v.state.startsWith("claimed") || v.state === "expired_unlocked") return lockedScreen(v);
       if (shown !== v.digest) lockedScreen(v);
       shown = v.digest;
     }
   };
   if (r.state !== "booked" && r.state !== "waiting_lock") {
-    lockedScreen(r);
     const open = wallets.guest;
-    if (open) return void watch(open);
+    if (open) {
+      lockedScreen(r);
+      return void watch(open);
+    }
     // The wallet is closed: opening it takes a released deposit back, or watches a locked one.
-    root.insertAdjacentHTML("beforeend", `<button class="primary" id="open">Open my wallet</button>`);
-    (document.getElementById("open") as HTMLButtonElement).onclick = async () => {
-      const w = await needWallet(ev.title);
-      if (mine === currentGeneration()) await watch(w);
+    let opened = false;
+    const closedScreen = (view: Record<string, any>) => {
+      lockedScreen(view, true);
+      if (view.state.startsWith("claimed") || view.state === "expired_unlocked") return;
+      root.insertAdjacentHTML("beforeend", `<button class="primary" id="open">Open my wallet</button>`);
+      (document.getElementById("open") as HTMLButtonElement).onclick = async () => {
+        opened = true;
+        const w = await needWallet(ev.title);
+        if (mine === currentGeneration()) await watch(w);
+      };
     };
+    closedScreen(r);
+    let last = `${r.state}|${r.decision ?? ""}`;
+    while (mine === currentGeneration() && !opened && !r.state.startsWith("claimed") && r.state !== "expired_unlocked") {
+      await sleep(5000);
+      if (opened || mine !== currentGeneration()) return;
+      try {
+        r = await api(`/api/rsvps/${rsvpId}`);
+      } catch {
+        continue;
+      }
+      const now = `${r.state}|${r.decision ?? ""}`;
+      if (now !== last) closedScreen(r);
+      last = now;
+    }
     return;
   }
 
