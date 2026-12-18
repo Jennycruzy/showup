@@ -20,9 +20,9 @@ describe("the wallet's memory storage", () => {
     records.set("tenant/a", { schema: 1, revision: 1, n: 1n });
     const first = await a.exportBackup("pw-one");
     records.set("tenant/a", { schema: 1, revision: 2, n: 2n });
-    const t = Date.now();
     const second = await a.exportBackup("pw-one");
-    expect(Date.now() - t).toBeLessThan(100);
+    // The same wrapped key in both: the password hash rounds ran once, not once per backup.
+    expect(JSON.parse(second).key).toEqual(JSON.parse(first).key);
     expect(JSON.parse(second).payload.iv).not.toBe(JSON.parse(first).payload.iv);
     for (const [backup, n] of [[first, 1n], [second, 2n]] as const) {
       const b = new MemoryStorage();
