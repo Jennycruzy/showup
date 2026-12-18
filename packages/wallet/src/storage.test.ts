@@ -13,4 +13,23 @@ describe("the wallet's memory storage", () => {
     expect(copy).not.toBe(record);
     expect(copy.revision).toBe(4);
   });
+
+  it("wraps the backup key once per password, and every backup still reads back", async () => {
+    const a = new MemoryStorage();
+    const records = (a as unknown as { records: Map<string, unknown> }).records;
+    records.set("tenant/a", { schema: 1, revision: 1, n: 1n });
+    const first = await a.exportBackup("pw-one");
+    records.set("tenant/a", { schema: 1, revision: 2, n: 2n });
+    const t = Date.now();
+    const second = await a.exportBackup("pw-one");
+    expect(Date.now() - t).toBeLessThan(100);
+    expect(JSON.parse(second).payload.iv).not.toBe(JSON.parse(first).payload.iv);
+    for (const [backup, n] of [[first, 1n], [second, 2n]] as const) {
+      const b = new MemoryStorage();
+      await b.importBackup(backup, "pw-one");
+      expect(((await b.get("tenant/a")) as { n: bigint }).n).toBe(n);
+    }
+    await expect(new MemoryStorage().importBackup(second, "pw-two")).rejects.toThrow();
+  });
 });
+

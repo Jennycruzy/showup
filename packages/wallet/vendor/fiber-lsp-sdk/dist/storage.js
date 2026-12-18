@@ -49,20 +49,36 @@ async function unwrap(meta, password) {
     check(raw.length === 32, 'CORRUPT_DATA', 'Invalid storage encryption key');
     return raw;
 }
+// Wrapping a backup key with the password takes 600,000 hash rounds (about 175 ms of CPU). A wallet that saves after
+// every change would pay that each time, so one backup key per password is wrapped once and kept for this process.
+// Each backup still gets its own random IV, and the file format is unchanged, so every backup reads back as before.
+const backupKeys = new Map();
+async function backupKey(password) {
+    let k = backupKeys.get(password);
+    if (!k) {
+        k = (async () => {
+            const raw = randomBytes();
+            try {
+                return { wrapped: await wrap(raw, password), aesKey: await aes(raw) };
+            }
+            finally {
+                raw.fill(0);
+            }
+        })();
+        backupKeys.set(password, k);
+        k.catch(() => backupKeys.delete(password));
+    }
+    return k;
+}
 async function encodeBackup(records, roots, password) {
-    const raw = randomBytes();
-    try {
-        const result = {
-            format: 'fiber-lsp-sdk-backup',
-            version: 1,
-            key: await wrap(raw, password),
-            payload: await encrypt(await aes(raw), encoder.encode(JSON.stringify({ records, roots }, (_, v) => typeof v === 'bigint' ? { $fiberBigint: v.toString() } : v)), 'fiber-lsp-sdk/backup/v1'),
-        };
-        return JSON.stringify(result);
-    }
-    finally {
-        raw.fill(0);
-    }
+    const { wrapped, aesKey } = await backupKey(password);
+    const result = {
+        format: 'fiber-lsp-sdk-backup',
+        version: 1,
+        key: wrapped,
+        payload: await encrypt(aesKey, encoder.encode(JSON.stringify({ records, roots }, (_, v) => typeof v === 'bigint' ? { $fiberBigint: v.toString() } : v)), 'fiber-lsp-sdk/backup/v1'),
+    };
+    return JSON.stringify(result);
 }
 async function decodeBackup(backup, password) {
     const b = JSON.parse(backup);
