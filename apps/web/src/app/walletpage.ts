@@ -1,6 +1,6 @@
 // The guest's wallet page: what it holds, what is locked, what it has paid and taken, and a way to close it.
 import { api } from "./api.js";
-import { ckb, clock, stateWords } from "./logic.js";
+import { ckb, clock, paymentLine, stateWords } from "./logic.js";
 import { currentGeneration, esc, failure, header, needWallet, show, store } from "./shell.js";
 import { myStamps, recordSummary } from "./showrecord.js";
 
@@ -30,7 +30,7 @@ export async function walletPage(): Promise<void> {
           : `<div class="card"><p class="big">Came ${rec.came} time${rec.came === 1 ? "" : "s"}</p><p class="soft">At ${rec.hosts} host${rec.hosts === 1 ? "" : "s"}. Kept only on this phone. A host sees these counts only when you RSVP and choose to show them, never which events.</p>
             <p class="soft">${myStamps().map((s) => esc(new Date(s.came * 1000).toISOString().slice(0, 10))).join(" · ")}</p></div>`;
       })()}
-      <h2>Payments</h2>${history.length === 0 ? '<p class="soft">None yet.</p>' : history.slice(0, 20).map((h) => `<p class="soft">${h.direction === "outgoing" ? "Sent" : "Received"} ${ckb(h.ckb)}: ${esc(h.status)}</p>`).join("")}
+      <h2>Payments</h2>${history.length === 0 ? '<p class="soft">None yet.</p>' : history.slice(0, 20).map((h) => `<p class="soft">${esc(paymentLine(h.direction, h.status, ckb(h.ckb)))}</p>`).join("")}
       <h2>Close this wallet</h2><p class="soft">This closes the wallet's channel and puts what is in it back on the chain. Do it only when you have no deposit locked.</p>
       <button id="close">Close my wallet</button><p class="err" id="err"></p>`);
     (document.getElementById("close") as HTMLButtonElement).onclick = async (e) => {

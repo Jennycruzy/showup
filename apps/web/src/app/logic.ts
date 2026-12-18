@@ -166,3 +166,17 @@ export function refundReminder(input: { title: string; graceEnd: number; link: s
     "",
   ].join("\r\n");
 }
+
+/** One payment in plain words. A deposit that was released shows as a payment that did not go through: its money never left. */
+export function paymentLine(direction: string, status: string, amount: string): string {
+  if (direction === "outgoing") {
+    if (status === "Success") return `Paid ${amount}`;
+    if (status === "Failed" || status === "Cancelled") return `${amount} not spent: back in your wallet`;
+    if (status === "Inflight" || status === "Created") return `${amount} locked, not spent`;
+    return `Sent ${amount}: ${status}`;
+  }
+  if (status === "Success" || status === "Received" || status === "Paid") return `Received ${amount}`;
+  if (status === "Open") return `Ready to receive ${amount} (a share of no-show money, if any comes)`;
+  if (status === "Cancelled" || status === "Expired" || status === "Failed") return `Not used: ${amount} that was never sent`;
+  return `Received ${amount}: ${status}`;
+}

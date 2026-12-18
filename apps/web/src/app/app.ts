@@ -158,7 +158,8 @@ async function lockPage(rsvpId: string) {
   };
   const finish = (view: Record<string, any>, seconds?: string) =>
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">Released. ${ckb(amount)} is back</p>
-      <p>It is in your wallet again.${seconds ? ` From the release to the money back: ${seconds} s.` : ""}</p></div>`);
+      <p>It is in your wallet again.${seconds ? ` From the release to the money back: ${seconds} s.` : ""}</p></div>
+      <p><a class="button" data-go href="/app/wallet">Your wallet</a>${ev.label === "JUDGE" ? ` <a class="button" data-go href="/try">Back to the steps</a>` : ""}</p>`);
   /** With the wallet open, a release (the door, the host's Arrived tap, a cancelled event) is taken back at once and by itself. */
   const watch = async (w: BrowserWallet) => {
     void w.ready(() => undefined).then(() => cheatCheck(w)).catch(() => undefined);
@@ -304,7 +305,8 @@ async function herePage(event: string) {
     const rec = recordSummary();
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-released"><p class="big">Released. ${ckb(view.amount ?? ev.deposit)} is back</p>
       <p>It is in your wallet again. From the scan to the money back: ${seconds} s.</p>
-      <p class="soft">Your show-up record on this phone: came ${rec.came} time${rec.came === 1 ? "" : "s"}, at ${rec.hosts} host${rec.hosts === 1 ? "" : "s"}.</p></div>`);
+      <p class="soft">Your show-up record on this phone: came ${rec.came} time${rec.came === 1 ? "" : "s"}, at ${rec.hosts} host${rec.hosts === 1 ? "" : "s"}.</p></div>
+      <p><a class="button" data-go href="/app/wallet">Your wallet</a>${ev.label === "JUDGE" ? ` <a class="button" data-go href="/try">Back to the steps</a>` : ""}</p>`);
     await shareWatch(w, rsvpId, ev, mine);
   };
 
@@ -368,14 +370,14 @@ async function tryPage() {
       <p class="soft">Everything here runs on the CKB test network with test money. Nothing is mocked.</p>
       <div class="card"><p class="big">1. Make a test event</p><p>It starts in 12 minutes, at a host we run. It is yours alone.</p>
         <button class="primary" id="make">${ev ? "Make another test event" : "Make my test event"}</button><p class="err" id="err"></p></div>
-      ${ev ? `<div class="card"><p class="big">2. Hold a spot</p><p>Choose "Use a ready test wallet": it locks a 10 CKB deposit in about ten seconds.</p>
+      ${ev ? `<div class="card"><p class="big">2. Hold a spot</p><p>Choose "Use a ready test wallet" and pick any six-digit PIN for it. It locks a 10 CKB deposit in about ten seconds.</p>
         <a class="button primary" data-go href="/e/${encodeURIComponent(ev.id)}">Hold my spot</a></div>
-        <div class="card"><p class="big">3. Show the door code</p><p>Open this on a second screen, or on a computer. Scan it with your phone's camera, or paste the link on the check-in page.</p>
+        <div class="card"><p class="big">3. Show the door code</p><p>Open this on a second screen and scan it with your phone's camera. On one computer, press "Check in from this computer" on the door screen.</p>
         <a class="button" data-go href="/app/host/${encodeURIComponent(ev.id)}/door">Door screen</a></div>
         <div class="card"><p class="big">4. Check in</p><p>Your deposit is released the moment you scan, and back in your wallet in a few seconds.</p>
         <a class="button" data-go href="/app/here/${encodeURIComponent(ev.id)}">Check in</a></div>` : ""}
       <p class="soft">The event starts ${ev ? esc(clock(ev.start)) : "12 minutes after you make it"}. If you do not check in, the deposit goes to the host and half of it is shared with the guests who came.</p>
-      <div class="card"><p class="big">5. Your show-up record</p><p>Each check-in leaves a signed "came" stamp on your phone. Hosts can halve the deposit for guests with stamps from two other established hosts. Your phone holds ${recordSummary().came} stamp${recordSummary().came === 1 ? "" : "s"} now.</p>
+      <div class="card"><p class="big">5. Your show-up record</p><p>Each check-in leaves a signed "came" stamp on your phone. Hosts can halve the deposit for guests with stamps from two other established hosts. Your phone holds <span id="stampcount">${recordSummary().came}</span> stamp${recordSummary().came === 1 ? "" : "s"} now.</p>
         <p class="soft">To see a record pass without weeks of events, add stamps from check-ins of our own test guests at our own past events (labelled OURS). Then make a trusted-guests event and hold a spot.</p>
         <button id="stamps">Add our test guests' stamps (OURS)</button> <button id="trusted">Make a trusted-guests event</button><p class="soft" id="recsay"></p></div>`);
   const wireRecord = () => {
@@ -384,6 +386,8 @@ async function tryPage() {
       try {
         const got = await api<{ stamps: any[]; need: number }>("/api/judge/stamps");
         addStamps(got.stamps);
+        const count = document.getElementById("stampcount");
+        if (count) count.textContent = String(recordSummary().came);
         recSay(got.stamps.length ? `Added ${got.stamps.length} stamp${got.stamps.length === 1 ? "" : "s"} from ${new Set(got.stamps.map((s) => s.host)).size} of our hosts. Your phone holds ${recordSummary().came} now.` : "No established host of ours has a stamp to show yet.");
       } catch (error) {
         recSay(failure(error));

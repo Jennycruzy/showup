@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ckb, doorLink, openKey, parseRoute, passFromText, refundReminder, sealKey, stateWords } from "./logic.js";
+import { ckb, doorLink, openKey, paymentLine, parseRoute, passFromText, refundReminder, sealKey, stateWords } from "./logic.js";
 
 const pass = { event: "ev-1", t: 1_800_000_000_000, sig: "ab".repeat(64) };
 
@@ -79,3 +79,13 @@ describe("the refund reminder", () => {
     expect(ics).toContain("SUMMARY:Finish your refund: Tunde's Meetup\\, Lagos");
   });
 });
+
+describe("a payment on the wallet page", () => {
+  it("says a released deposit was not spent, and what an open invoice is for", () => {
+    expect(paymentLine("outgoing", "Failed", "10 CKB")).toBe("10 CKB not spent: back in your wallet");
+    expect(paymentLine("outgoing", "Success", "10 CKB")).toBe("Paid 10 CKB");
+    expect(paymentLine("incoming", "Open", "5 CKB")).toMatch(/^Ready to receive 5 CKB/);
+    expect(paymentLine("incoming", "Success", "5 CKB")).toBe("Received 5 CKB");
+  });
+});
+

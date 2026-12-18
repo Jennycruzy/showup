@@ -15,7 +15,7 @@ export async function realPage(): Promise<void> {
     const est = facts.established;
     const row = (label: string, words: string) => {
       const c = facts.bookings[label];
-      return `<tr><td><span class="badge">${esc(label)}</span></td><td>${esc(words)}</td><td>${c ? `${c.total} bookings: ${c.released} released, ${c.claimed} paid to the host, ${c.locked} locked now` : "none yet"}</td></tr>`;
+      return `<tr><td><span class="badge">${esc(label)}</span></td><td>${esc(words)}</td><td>${c ? `${c.total} bookings: ${c.released} released, ${c.claimed} paid to the host, ${c.locked} locked now${c.total - c.released - c.claimed - c.locked > 0 ? `, ${c.total - c.released - c.claimed - c.locked} closed without a lock` : ""}` : "none yet"}</td></tr>`;
     };
     show(`${header()}<h1>What is real here</h1>
       <div class="card"><p>Every deposit on this site is a real payment on the CKB test network, sent over Fiber. The coins are test coins and have no value. Nothing here is a pretend payment.</p></div>
@@ -25,7 +25,7 @@ export async function realPage(): Promise<void> {
       <p>One network node (the Hosted LSP) that every deposit goes through, and one server that holds each deposit's secret and applies the published rule. Wallets that you make in your browser are yours: we never see their keys. The only wallets our server makes for someone else are the judge test wallets, which it hands to the judge's browser once and removes.</p>
       <h2>What you have to trust</h2>
       <p><strong>Our server follows the published rule. If it ever breaks it, your phone holds the proof and anyone can check it.</strong></p>
-      <p>Our server holds the secret that pays a no-show deposit to the host, and gives it out only by the published rule. It could break that rule: a bug, a break-in, or someone running it working with a host. If that ever happens, your phone holds a signed release receipt and the proof that the deposit was taken anyway, and one tap puts both on the host's public record for anyone to check. So far ${facts.proofsPublished} such proofs have been published here.</p>
+      <p>Our server holds the secret that pays a no-show deposit to the host, and gives it out only by the published rule. It could break that rule: a bug, a break-in, or someone running it working with a host. If that ever happens, your phone holds a signed release receipt and the proof that the deposit was taken anyway, and one tap puts both on the host's public record for anyone to check. ${facts.proofsPublished === 0 ? "None has been published here." : `So far ${facts.proofsPublished === 1 ? "one has" : `${facts.proofsPublished} have`} been published here, from our own test of this check: a host of ours took a released deposit on purpose (labelled OURS).`}</p>
       <h2>What is written on the chain</h2>
       <p>Each finished day of a host is hashed into a cell on the CKB test network: ${facts.recordDaysOnChain} days are there so far, for ${facts.hosts} hosts. Open a host's record to re-check any day in your browser.</p>
       ${est ? `<h2>The show-up record here</h2>
