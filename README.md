@@ -6,10 +6,6 @@ RSVP deposits that are locked, not spent. Show up and your deposit is released t
 
 Testnet build on Fiber's Hosted LSP. The money is test coins on the CKB test network. Nothing here is a pretend payment: [what is real](https://useshowup.space/real).
 
-![The SHOWUP front page: a ticket stamped locked, then checked in](docs/images/landing.png)
-
-![A judge test event on the live site: the deposit locked, then back in the wallet 9.8 s after the scan](docs/images/locked-and-back.png)
-
 ## Judges: start here
 
 | Path | Time | You need |
@@ -18,10 +14,14 @@ Testnet build on Fiber's Hosted LSP. The money is test coins on the CKB test net
 | [/proof](https://useshowup.space/proof) | 5 minutes | Nothing. Locks up to 50 deposits at once and times each step |
 | [/real](https://useshowup.space/real) | 1 minute | Nothing. What is real, what we run, what you must trust |
 | [/lightning](https://useshowup.space/lightning) | 1 minute | Nothing. Three recorded runs of a guest who holds only a Lightning wallet locking a deposit |
-| A host's record, for example `/h/ours-pay10/record` | 1 minute | Nothing. "Verify" re-hashes a day in your browser and checks the cell on the chain |
+| [A host's record](https://useshowup.space/h/ours-pay10/record) | 1 minute | Nothing. "Verify" re-hashes a day in your browser and checks the cell on the chain |
 | `pnpm install && pnpm test && pnpm verify` | 3 minutes | Node 22 and pnpm. Checks the evidence, the numbers below and the record cell |
 
 More in [docs/judges.md](docs/judges.md) and [docs/api.md](docs/api.md).
+
+![The SHOWUP front page: a ticket stamped locked, then checked in](docs/images/landing.png)
+
+![A judge test event on the live site: the deposit locked, then back in the wallet 9.8 s after the scan](docs/images/locked-and-back.png)
 
 ## Why it only works on Fiber
 
