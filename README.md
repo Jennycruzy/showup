@@ -75,6 +75,10 @@ Every release is signed by our server. The guest's wallet checks the signature a
 
 The server keeps ten ready test wallets. A judge can take one: it is made on our server, handed to the judge's browser once, and removed from our server in the same request. Your own wallet is always made in your browser.
 
+## A show-up record that lowers your deposit
+
+Each check-in gives the guest a stamp signed by our server: which host, when, and a tag only the guest can link to the booking. A host can turn on "Trusted guests": a guest who shows stamps from two established hosts (three past events with at least five locked deposits each, over a spread of days) locks half the deposit. Stamps from the event's own host and stamps with any field changed are refused, and only counts come back to the host, never which events. We checked it on the live test network with stamps from our own test guests at two hosts: two hosts halved a 10 CKB deposit to 5, one host alone did not, an own-host stamp and a changed stamp were refused, and none of the 239 keys of the wallets we run appears in a stamp, a record or the evidence ([check](packages/devkit/src/stampcheck.ts), [evidence](evidence/record-stamps-testnet.json)).
+
 ## Guests who only hold Lightning
 
 A guest with a Lightning wallet and no CKB can lock a deposit too. Fiber's cross-chain hub turns their Lightning payment into a held Fiber payment to the host, with the same hash, so the same secret decides both: cancelled at the door, the Lightning payment fails and the sats go back; settled for a no-show, the same secret completes it. We ran it end to end on local networks (Bitcoin regtest with LND, and a local CKB network), three runs out of three: the numbers are under Measured, the runs at [/lightning](https://showup.38-49-216-59.sslip.io/lightning), and the setup in [ops/lightning-lane](ops/lightning-lane/setup.sh).
