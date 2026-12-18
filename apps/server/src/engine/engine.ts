@@ -138,12 +138,17 @@ export class Engine {
     return this.store.rsvpsOf(eventId).filter((r) => holdsSpot(r.state) && r.waitlist_pos === null).length;
   }
 
+  /** True while a guest can still hold a spot: the event is on and its lock has not closed. */
+  bookingOpen(ev: EventRow): boolean {
+    return ev.status === "active" && this.now() <= lockClosesAt(times(ev));
+  }
+
   /** A guest RSVPs. Nothing moves yet: the deposit locks later, in the lock window. */
   book(eventId: string, guestRef: string, label: Label = "PUBLIC", tag?: string): RsvpRow {
     const ev = this.store.event(eventId);
     if (!ev || ev.status !== "active") throw new EngineError("BAD_REQUEST");
     const now = this.now();
-    if (now > lockClosesAt(times(ev))) throw new EngineError("BAD_REQUEST");
+    if (now > lockClosesAt(times(ev))) throw new EngineError("BOOKING_CLOSED");
     const full = this.spotsTaken(eventId) >= ev.spots;
     const waiting = this.store.rsvpsOf(eventId).filter((r) => r.waitlist_pos !== null).length;
     const { secret, hash } = newSecret();

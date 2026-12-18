@@ -26,13 +26,14 @@ async function eventPage(event: string) {
   const ev = await api(`/api/events/${encodeURIComponent(event)}`);
   const mine = store.rsvps()[event];
   show(`${header(ev.label)}<h1>${esc(ev.title)}</h1>
-    <p class="soft">${esc(clock(ev.start))}${ev.place ? ` · ${esc(ev.place)}` : ""}<br>Hosted by ${esc(ev.host.name)} · ${ev.spotsLeft} of ${ev.spots} spots left</p>
+    <p class="soft">${esc(clock(ev.start))}${ev.place ? ` · ${esc(ev.place)}` : ""}<br>Hosted by ${esc(ev.host.name)} · ${ev.bookingOpen === false ? "booking closed" : `${ev.spotsLeft} of ${ev.spots} spots left`}</p>
     <div class="card"><p class="big">${ckb(ev.deposit)}</p><p class="soft">Deposit, locked in your wallet and not spent. This is test money.</p>
       <ul class="rule">${(ev.rule as string[]).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
-      <p class="soft">Grace time after the start: ${ev.graceMin} min. Free cancel until ${ev.freeCancelH} h before.</p></div>
+      <p class="soft">Grace time after the start: ${ev.graceMin} min. ${ev.freeCancelH > 0 ? `Free cancel until ${ev.freeCancelH} h before.` : "Free cancel until the start."}</p></div>
     ${ev.trusted === "half" && !mine ? trustedBlock(ev) : ""}
     <p class="soft">${esc(ev.host.refundsWaiting.count > 0 ? `Refunds waiting on this host: ${ev.host.refundsWaiting.count} (oldest ${ev.host.refundsWaiting.oldestHours} h)` : "Refunds waiting on this host: 0")}</p>
-    <button class="primary" id="hold">${mine ? "Continue with my spot" : "Hold my spot"}</button><p class="err" id="err"></p>`);
+    ${!mine && ev.bookingOpen === false ? `<div class="card"><p><strong>Booking has closed.</strong> Deposits had to be locked before the start, so no new spots can be held.</p></div>` : `<button class="primary" id="hold">${mine ? "Continue with my spot" : "Hold my spot"}</button><p class="err" id="err"></p>`}`);
+  if (!document.getElementById("hold")) return;
   (document.getElementById("hold") as HTMLButtonElement).onclick = async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     b.disabled = true;

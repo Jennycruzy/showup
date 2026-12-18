@@ -120,6 +120,7 @@ export function registerEngineRoutes(app: FastifyInstance, engine: Engine, signP
       currency: host.currency,
       spots: ev.spots,
       spotsLeft: Math.max(0, ev.spots - engine.spotsTaken(ev.id)),
+      bookingOpen: engine.bookingOpen(ev),
       graceMin: ev.grace_min,
       freeCancelH: ev.free_cancel_h,
       lockWindowH: ev.lock_window_h,

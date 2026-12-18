@@ -15,6 +15,7 @@ export const MESSAGES = {
   ALREADY_DECIDED: "This deposit is already decided.",
   NOT_YOUR_EVENT: "That is not your event.",
   EVENT_FULL: "This event is full. You are on the waiting list.",
+  BOOKING_CLOSED: "Booking for this event has closed: deposits had to be locked before the start.",
   BAD_REQUEST: "That request is not allowed.",
 } as const;
 

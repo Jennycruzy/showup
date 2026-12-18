@@ -4,6 +4,7 @@ import qrcode from "qrcode-generator";
 import { processHostTasks, type HostTask, type PayoutTask } from "@showup/wallet";
 import { api, ApiError } from "./api.js";
 import { clock, doorLink, stateWords, type DoorPass, type Route } from "./logic.js";
+import { formProblem } from "./form.js";
 import { currentGeneration, esc, failure, go, header, needWallet, show, sleep } from "./shell.js";
 import type { BrowserWallet } from "./wallet.js";
 
@@ -107,7 +108,7 @@ async function hostNew() {
     <label>Free cancel until (hours before the start)<input id="free" type="number" min="0" value="1"></label>
     <label>No-show deposits go to<select id="noshow"><option value="half" selected>Half to the guests who came, half to me</option><option value="came">The guests who came</option><option value="me">Me</option></select></label>
     <label class="check"><input type="checkbox" id="trusted"> Trusted guests: halve the deposit for guests with a good show-up record (stamps from 2 other established hosts)</label>
-    <label>Lock closes (minutes before the start)<input id="lockclose" type="number" min="1" max="240" value="240"></label>
+    <label>Lock closes (minutes before the start)<input id="lockclose" type="number" min="1" max="240" value="15"></label>
     <label>Door opens (minutes before the start)<input id="dooropen" type="number" min="0" max="180" value="180"></label>
     <button class="primary" id="make">Make the event</button><p class="err" id="err"></p><p class="soft" id="say"></p></div>`);
   const val = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
@@ -130,6 +131,9 @@ async function hostNew() {
   };
   (document.getElementById("make") as HTMLButtonElement).onclick = async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
+    const problem = formProblem(val);
+    document.getElementById("err")!.textContent = problem ?? "";
+    if (problem) return;
     b.disabled = true;
     const say = (t: string) => (document.getElementById("say")!.textContent = t);
     try {

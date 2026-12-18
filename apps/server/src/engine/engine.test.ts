@@ -37,6 +37,15 @@ async function lockOne(s: ReturnType<typeof setup>, guest = "g1") {
 }
 
 describe("booking", () => {
+  it("says booking has closed once the lock closes, and tells the page", () => {
+    const s = setup();
+    s.clock.now = START - 20 * HOUR;
+    expect(s.engine.bookingOpen(s.store.event("e1")!)).toBe(true);
+    s.clock.now = START + MINUTE;
+    expect(s.engine.bookingOpen(s.store.event("e1")!)).toBe(false);
+    expect(() => s.engine.book("e1", "g1", "OURS")).toThrow(/Booking for this event has closed/);
+  });
+
   it("books a spot and keeps the secret sealed", () => {
     const s = setup();
     s.clock.now = START - 20 * HOUR;
