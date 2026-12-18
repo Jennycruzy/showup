@@ -87,6 +87,10 @@ A guest with a Lightning wallet and no CKB can lock a deposit too. Fiber's cross
 
 A host who already lists the event on Luma pastes its link, and the new event's title, start time and place are filled in from the public page ([importer](apps/server/src/luma-import.ts)). It read 12 of 12 real event pages in our check ([evidence](evidence/luma-import.json)).
 
+## Who it is for, and how it reaches them
+
+The host of a free or cheap event who loses seats and food to people who RSVP and do not come: free events lose more of their RSVPs, and web3 organisers already ask for stakes they return weeks later ([the problem, with sources](docs/market.md)). SHOWUP starts with CKB community events, where every check-in is a guests first Fiber payment coming back, then organisers who already stake, and stays on the hosts own page through the Luma import, the embed and webhooks ([going to market](docs/go-to-market.md)).
+
 ## A limit we found
 
 One node keeps at most 320 wallets awake at once, and a guest with an open deposit stays awake until the lock ends. So one node carries about 300 guests with open locks at the same time.
