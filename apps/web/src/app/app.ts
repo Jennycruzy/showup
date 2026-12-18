@@ -367,7 +367,7 @@ async function tryPage() {
       <p class="soft">Everything here runs on the CKB test network with test money. Nothing is mocked.</p>
       <div class="card"><p class="big">1. Make a test event</p><p>It starts in 12 minutes, at a host we run. It is yours alone.</p>
         <button class="primary" id="make">${ev ? "Make another test event" : "Make my test event"}</button><p class="err" id="err"></p></div>
-      ${ev ? `<div class="card"><p class="big">2. Hold a spot</p><p>Choose "Use a ready test wallet": it locks a 10 CKB deposit in about six seconds.</p>
+      ${ev ? `<div class="card"><p class="big">2. Hold a spot</p><p>Choose "Use a ready test wallet": it locks a 10 CKB deposit in about ten seconds.</p>
         <a class="button primary" data-go href="/e/${encodeURIComponent(ev.id)}">Hold my spot</a></div>
         <div class="card"><p class="big">3. Show the door code</p><p>Open this on a second screen, or on a computer. Scan it with your phone's camera, or paste the link on the check-in page.</p>
         <a class="button" data-go href="/app/host/${encodeURIComponent(ev.id)}/door">Door screen</a></div>
