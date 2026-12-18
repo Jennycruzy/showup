@@ -166,9 +166,19 @@ A host's wallet signs every deposit that goes into it and every one that comes b
 
 The Fiber wallet library stopped us in several places: a host could not hold a deposit it did not know the secret for, a wallet could have only one payment open, and a released deposit never came back. Each is explained with its cause and our fix in [docs/dx-findings.md](docs/dx-findings.md).
 
+## What was built during the hackathon
+
+All of SHOWUP was written during the hackathon: the first commit is from 12 December 2026. That covers the engine and keeper, the server, the web app and wallet pages, the door code, the no-show payouts, the show-up record and its CKB cell, the Luma import, the Lightning test lane and every test and evidence script in `apps/` and `packages/`.
+
+Taken from others, unchanged unless said: the Fiber node (`fnn`) that we run as our Hosted LSP, Fiber's TypeScript wallet library ([vendored](packages/wallet/vendor/fiber-lsp-sdk), MIT) and its signer. We changed the library and the signer where they stopped us or were slow; each change is in [docs/dx-findings.md](docs/dx-findings.md) with its cause.
+
 ## Run the tests
 
 ```
 pnpm install
 pnpm test
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
