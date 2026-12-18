@@ -46,8 +46,10 @@ function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: str
   return { net, engine, runner, paid, back, slots, stop: () => clearInterval(ticker) };
 }
 
-const finish = async (runner: ProofRunner, id: string) => {
-  for (let i = 0; i < 800; i++) {
+// A run takes about a second and a half here, but on a busy two-core machine its timers wait far longer: allow two minutes.
+const finish = async (runner: ProofRunner, id: string, withinMs = 120_000) => {
+  const until = Date.now() + withinMs;
+  while (Date.now() < until) {
     const run = runner.get(id)!;
     if (run.stage === "done" || run.stage === "failed") return run;
     await new Promise((r) => setTimeout(r, 50));
@@ -192,7 +194,7 @@ describe("a scripted run of ours", () => {
     await finish(s.runner, run.id);
     s.stop();
     expect(summarize(s.runner.get(run.id)!)).toMatchObject({ lockedCount: 60, releasedCount: 30, claimedCount: 30 });
-  }, 20_000);
+  }, 150_000);
 
   it("makes the invoices a dozen at a time and tries again when one fails", async () => {
     let going = 0;
@@ -216,7 +218,7 @@ describe("a scripted run of ours", () => {
     expect(most).toBeLessThanOrEqual(12);
     expect(failed).toBe(3);
     expect(summarize(s.runner.get(run.id)!)).toMatchObject({ lockedCount: 30 });
-  }, 45_000);
+  }, 150_000);
 
   it("lets a run of ours use a smaller deposit, and refuses one the public may not use", () => {
     const s = setup();
