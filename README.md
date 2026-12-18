@@ -2,7 +2,7 @@
 
 RSVP deposits that are locked, not spent. Show up and your deposit is released the moment you scan, back in your wallet in seconds (1.7 s in the middle of 22 check-ins with the wallet open, about 10 s when the browser opens the wallet first, on the test network). Don't, and it is shared between the host and the people who came, even while your phone is off.
 
-[Live site](https://useshowup.space) · [Try it in five minutes](https://useshowup.space/try) · [What we found in the wallet library](docs/dx-findings.md)
+[Live site](https://useshowup.space) · [Demo video (1:47)](https://youtu.be/yK11Haouwts) · [Try it in five minutes](https://useshowup.space/try) · [What we found in the wallet library](docs/dx-findings.md)
 
 Testnet build on Fiber's Hosted LSP. The money is test coins on the CKB test network. Nothing here is a pretend payment: [what is real](https://useshowup.space/real).
 
@@ -10,6 +10,7 @@ Testnet build on Fiber's Hosted LSP. The money is test coins on the CKB test net
 
 | Path | Time | You need |
 |---|---|---|
+| [Demo video](https://youtu.be/yK11Haouwts) | 2 minutes | Nothing. One guest from booking to money back, with each Fiber step labelled |
 | [/try](https://useshowup.space/try) | 5 minutes | Nothing. A ready test wallet is handed to your browser |
 | [/proof](https://useshowup.space/proof) | 5 minutes | Nothing. Locks up to 50 deposits at once and times each step |
 | [/real](https://useshowup.space/real) | 1 minute | Nothing. What is real, what we run, what you must trust |
