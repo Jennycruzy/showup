@@ -204,10 +204,19 @@ export class ProofRunner {
       }),
     );
     run.allLockedMs = this.now() - paying;
-    const locked = run.rows.filter((r) => r.state === "locked");
 
     // The door is open before the start: half check in.
     while (this.now() < start - 9 * 60_000 && (this.d.lockCloseMin ?? 1) > 0) await new Promise((resolve) => setTimeout(resolve, 2000));
+    // A deposit can lock after the run stopped looking. The engine saw it: count it with its real lock time, and let it come or not as planned.
+    for (const row of run.rows) {
+      if (row.state !== "not locked") continue;
+      const r = engine.store.rsvp(row.rsvp);
+      if (r?.state === "locked" && r.locked_at) {
+        row.state = "locked";
+        row.lockMs = Math.max(0, r.locked_at - paying);
+      }
+    }
+    const locked = run.rows.filter((r) => r.state === "locked");
     run.stage = "checking in";
     const secret = this.d.doorSecret();
     await Promise.all(

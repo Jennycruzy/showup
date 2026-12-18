@@ -8,7 +8,7 @@ import { lookEveryMs, MAX_PROOF, ProofRunner, summarize } from "./proof-run.js";
 
 const door = newSigningKey();
 
-function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: string) => Promise<string>, extra: { log?: (line: string) => void; refuse?: number; stopped?: number } = {}) {
+function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: string) => Promise<string>, extra: { log?: (line: string) => void; refuse?: number; stopped?: number; lockWaitMs?: number; leadMs?: number } = {}) {
   const net = new FakeNetwork();
   net.oursHosts.add("proof-host");
   const store = new Store(openDb(":memory:"));
@@ -35,12 +35,12 @@ function setup(payers = 3, wrap?: (make: (hash: string) => string) => (hash: str
       takeBack: async (hashes) => void back.push(hashes),
       ok: () => p !== extra.stopped,
     })),
-    leadMs: 700,
+    leadMs: extra.leadMs ?? 700,
     graceMin: 0,
     lockCloseMin: 0,
     adminMax: 80,
     log: extra.log,
-    lockWaitMs: extra.refuse === undefined ? undefined : 1500,
+    lockWaitMs: extra.lockWaitMs ?? (extra.refuse === undefined ? undefined : 1500),
   });
   const ticker = setInterval(() => void engine.tick(), 100);
   return { net, engine, runner, paid, back, slots, stop: () => clearInterval(ticker) };
@@ -94,6 +94,35 @@ describe("the stress proof", () => {
     expect(Date.now() - started).toBeLessThan(6_000);
     expect(s.runner.get(run.id)!.rows[0]!.state).toBe("not locked");
   }, 30_000);
+
+  it("counts a deposit that locked after the run stopped looking, and lets it come as planned", async () => {
+    let engine: { store: { db: { prepare: (q: string) => { run: (...a: unknown[]) => unknown } }; rsvp: (id: string) => { state: string } | undefined } } | undefined;
+    let lateRsvp = "";
+    const s = setup(2, undefined, {
+      lockWaitMs: 1200,
+      leadMs: 5000,
+      // The run gives up on deposit 1; the engine sees it locked a moment later, as a slow host wallet would report it.
+      log: (line) => {
+        if (/deposit 1 .*no lock seen/.test(line) && engine && lateRsvp) engine.store.db.prepare("update rsvps set state = 'locked', locked_at = ? where id = ?").run(Date.now(), lateRsvp);
+      },
+    });
+    engine = s.engine as never;
+    const ports = (s.engine as unknown as { ports: { invoiceState: (h: string) => Promise<unknown> } }).ports;
+    const look = ports.invoiceState.bind(ports);
+    const quietUntil = Date.now() + 1500;
+    let first = "";
+    ports.invoiceState = async (h: string) => {
+      if ((first ||= h) === h && Date.now() < quietUntil) await new Promise((r) => setTimeout(r, quietUntil - Date.now()));
+      return look(h);
+    };
+    const run = s.runner.start(4, { admin: true });
+    lateRsvp = run.rows[0]!.rsvp;
+    const done = await finish(s.runner, run.id);
+    s.stop();
+    expect(done.rows[0]!.lockMs).not.toBeNull();
+    expect(done.rows[0]!.state).toBe("released_checkin");
+    expect(summarize(done).lockedCount).toBe(4);
+  }, 40_000);
 
   it("locks all deposits at once, releases half at the door and claims the rest, and times each", async () => {
     const s = setup();
