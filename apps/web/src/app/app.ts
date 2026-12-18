@@ -150,7 +150,7 @@ async function lockPage(rsvpId: string) {
   const lockedScreen = (view: Record<string, any>, walletClosed = false) => {
     const words = stateWords(view.state, view.decision, view.refundWaiting);
     // A release is final on the host's side first; the money is back once the guest's own wallet takes it.
-    const w = walletClosed && view.state.startsWith("released") ? { title: "Released", body: "Open your wallet and the money comes back into it in a few seconds." } : words;
+    const w = walletClosed && view.state.startsWith("released") ? { title: "Released", body: "If your wallet was open when it was released, the money is already back. If not, open your wallet and it comes back in a few seconds." } : words;
     const stateClass = view.state.startsWith("released") ? "released" : view.state.startsWith("claimed") ? "paid" : "locked";
     show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><div class="card state-${stateClass}"><p class="big">${esc(w.title)}</p><p>${esc(w.body)}</p>
       <p class="soft">${ckb(amount)} · ${esc(clock(ev.start))}</p></div>
@@ -412,10 +412,10 @@ async function tryPage() {
   })();
   const show_ = (ev: { id: string; start: number } | null) =>
     show(`${header("JUDGE")}<h1>Try SHOWUP in five minutes</h1>
-      <p class="soft">Everything here runs on the CKB test network with test money. Nothing is mocked.</p>
+      <p class="soft">Everything here runs on the CKB test network with test money. Nothing is mocked: every deposit is a real held payment. The one shortcut is the ready test wallet, made by our server.</p>
       <div class="card"><p class="big">1. Make a test event</p><p>It starts in 12 minutes, at a host we run. It is yours alone.</p>
         <button class="primary" id="make">${ev ? "Make another test event" : "Make my test event"}</button><p class="err" id="err"></p></div>
-      ${ev ? `<div class="card"><p class="big">2. Hold a spot</p><p>Choose "Use a ready test wallet" and pick any six-digit PIN for it. It locks a 10 CKB deposit in about ten seconds.</p>
+      ${ev ? `<div class="card"><p class="big">2. Hold a spot</p><p>Choose "Use a ready test wallet" and pick any six-digit PIN for it. It locks a 10 CKB deposit, usually in about ten seconds.</p>
         <a class="button primary" data-go href="/e/${encodeURIComponent(ev.id)}">Hold my spot</a></div>
         <div class="card"><p class="big">3. Show the door code</p><p>Open this on a second screen and scan it with your phone's camera. On one computer, press "Check in from this computer" on the door screen.</p>
         <a class="button" data-go href="/app/host/${encodeURIComponent(ev.id)}/door">Door screen</a></div>

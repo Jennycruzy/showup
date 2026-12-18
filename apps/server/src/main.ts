@@ -358,7 +358,7 @@ const judgePool = new JudgePool({
   },
   log: (t) => console.log(t),
 });
-registerJudgeRoutes(app, judgePool);
+registerJudgeRoutes(app, judgePool, Date.now, 30);
 void judgePool.start().then(() => judgePool.refill());
 const judgeRefill = setInterval(() => judgePool.refill(), 30_000);
 registerEngineRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY), Date.now, {

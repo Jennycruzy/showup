@@ -54,6 +54,12 @@ export class WrongPin extends Error {
 const randomHex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 export class BrowserWallet {
+  /** When setting up began, so every progress line counts from the same start. */
+  private setupBegan?: number;
+  private setupSecs(): number {
+    this.setupBegan ??= Date.now();
+    return Math.round((Date.now() - this.setupBegan) / 1000);
+  }
   /** The host's door key (a host wallet only). It never leaves this browser. */
   readonly doorSecret?: string;
   /** Called with every tenant access token the network service hands out, so a host can pass the new one on to the engine. */
@@ -132,8 +138,9 @@ export class BrowserWallet {
     } catch (error) {
       if ((error as { code?: string }).code !== "ALREADY_FUNDED") throw error;
     }
+    this.setupSecs();
     for (let waited = 0; waited < 600 && (await this.balanceCkb()) === 0; waited += 2) {
-      if (waited > 0 && waited % 20 === 0) progress(`Waiting for the test coins to arrive on the network (${waited} s)`);
+      if (waited % 4 === 0) progress(`Getting test coins for your wallet (${this.setupSecs()} s). Setting up a new wallet usually takes 2 to 3 minutes.`);
       await new Promise((r) => setTimeout(r, 2000));
     }
     if ((await this.balanceCkb()) === 0) throw new Error("The test coins have not arrived yet. Your wallet keeps them; try again in a few minutes.");
@@ -210,7 +217,7 @@ export class BrowserWallet {
         const now = await client.listChannels();
         if (now.some((c) => !failed(c) && (opened ? c.ready : usable(c)))) return;
         if (!now.some((c) => !failed(c))) break; // every opening failed: start again
-        progress(`Setting up your wallet, once only (${waited} s). This opens a payment channel on the CKB test network and usually takes 1 to 2 minutes.`);
+        progress(`Setting up your wallet, once only (${this.setupSecs()} s). This opens a payment channel on the CKB test network; a new wallet usually takes 2 to 3 minutes.`);
         await new Promise((r) => setTimeout(r, 3000));
         if (waited >= 237) reopen = true; // nothing happened for four minutes: ask for a new opening
       }

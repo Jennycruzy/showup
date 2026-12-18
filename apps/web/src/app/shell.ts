@@ -78,7 +78,7 @@ async function reopen(role: Role): Promise<BrowserWallet | undefined> {
 }
 
 /** Asks for the PIN (new wallet: choose one) and returns the open wallet. */
-export async function needWallet(title: string, role: Role = "guest"): Promise<BrowserWallet> {
+export async function needWallet(title: string, role: Role = "guest", intro = ""): Promise<BrowserWallet> {
   const open = wallets[role];
   if (open) return open;
   const kept = await reopen(role);
@@ -89,7 +89,7 @@ export async function needWallet(title: string, role: Role = "guest"): Promise<B
   const mine = generation;
   const fresh = !hasWallet(role);
   return new Promise((resolve) => {
-    show(`<h1>${esc(title)}</h1>
+    show(`<h1>${esc(title)}</h1>${intro}
       <div class="card"><p>${fresh ? "Choose a six-digit PIN. It opens your wallet on this phone. We never see it." : "Enter your six-digit PIN."}</p>
       <input class="pin" id="pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••••" aria-label="PIN">
       <button class="primary" id="ok">${fresh ? "Make my wallet" : "Open my wallet"}</button>

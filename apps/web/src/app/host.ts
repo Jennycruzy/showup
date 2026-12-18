@@ -93,7 +93,7 @@ const localTime = (ms: number) => {
 
 async function hostNew() {
   const mine = currentGeneration();
-  const w = await needWallet("Host an event", "host");
+  const w = await needWallet("Host an event", "host", `<div class="card"><p><strong>What you get as a host</strong></p><ul><li>Guests lock a deposit when they RSVP. It stays in their own wallet, so free events stop losing seats to people who never come.</li><li>A door code that changes every 30 seconds checks them in, and their money is back in seconds.</li><li>No-show deposits come to your wallet after the grace time; by default half of each is shared with the guests who came.</li><li>Already on Luma? Paste the link and the event fills itself in.</li></ul><p class="soft">Your host wallet lives in this browser, opened by a PIN you choose. Test network, test coins.</p></div>`);
   if (mine !== currentGeneration()) return;
   show(`${header()}<h1>New event</h1>
     <div class="card"><label>Already on Luma? Paste the event link<input id="luma" inputmode="url" placeholder="https://luma.com/abc123"></label>
@@ -245,7 +245,7 @@ async function oursGuestList(event: string, ev: Record<string, any>, mine: numbe
 const row = (g: Guest, i: number, canWaive = true) => {
   const words = stateWords(g.state, g.decision, g.refundWaiting);
   const open = g.state === "locked" && !g.decision;
-  return `<div class="card"><p><span class="badge">${esc(g.label)}</span> <strong>${esc(words.title)}</strong></p>
+  return `<div class="card"><p><strong>Guest ${i + 1}</strong> <span class="badge">${esc(g.label)}</span> · ${esc(words.title)}</p>
     ${open ? `<button class="primary" id="arrived-${i}">Arrived</button>${canWaive ? `<button id="waive-${i}">Waive the deposit</button>` : ""}` : ""}</div>`;
 };
 
