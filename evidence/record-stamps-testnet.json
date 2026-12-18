@@ -1,0 +1,82 @@
+{
+  "site": "https://showup.38-49-216-59.sslip.io",
+  "network": "CKB testnet",
+  "rule": {
+    "events": 3,
+    "guests": 5,
+    "days": 1,
+    "hosts": 2
+  },
+  "checkedAt": "2026-12-18T01:43:40.661Z",
+  "passed": 5,
+  "of": 5,
+  "results": [
+    {
+      "check": "stamps from two established hosts",
+      "event": "try-liobjb",
+      "stampHosts": [
+        "proof-hostd",
+        "proof-host"
+      ],
+      "ok": true,
+      "came": 2,
+      "hosts": 2,
+      "refused": 0,
+      "trusted": "half",
+      "amount": 5,
+      "deposit": 10,
+      "need": 2,
+      "passed": true
+    },
+    {
+      "check": "stamps from one host only",
+      "event": "try-liobjb",
+      "stampHosts": [
+        "proof-hostd"
+      ],
+      "ok": false,
+      "came": 1,
+      "hosts": 1,
+      "refused": 0,
+      "trusted": "half",
+      "amount": 10,
+      "deposit": 10,
+      "need": 2,
+      "passed": true
+    },
+    {
+      "check": "a stamp from the event's own host",
+      "event": "record-check-mxsbr3p8",
+      "host": "proof-hostd",
+      "ok": false,
+      "came": 1,
+      "hosts": 1,
+      "refused": 1,
+      "trusted": "off",
+      "amount": 10,
+      "deposit": 10,
+      "need": 2,
+      "passed": true
+    },
+    {
+      "check": "a stamp with a changed field",
+      "event": "try-liobjb",
+      "ok": false,
+      "came": 1,
+      "hosts": 1,
+      "refused": 1,
+      "trusted": "half",
+      "amount": 10,
+      "deposit": 10,
+      "need": 2,
+      "passed": true
+    },
+    {
+      "check": "no wallet key in stamps, records or evidence",
+      "keysChecked": 239,
+      "placesChecked": 31,
+      "keysFound": 0,
+      "passed": true
+    }
+  ]
+}
