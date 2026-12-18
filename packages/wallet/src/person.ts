@@ -115,6 +115,7 @@ export class Person {
     const { lsp } = Person.newLsp(env, storage, () => undefined);
     const client = lsp.createClient(saved.tenantId);
     const person = new Person(name, saved.key, lockForKey(saved.key), lsp, storage, saved.tenantId, saved.token, client, saved.channelId, env);
+    person.lastWritten = person.content();
     person.watch();
     return person;
   }
@@ -225,10 +226,32 @@ export class Person {
   /** Saves one copy at a time; the newest request always ends up written. */
   save(): Promise<void> {
     this.saving = this.saving.then(async () => {
+      // A wallet's library saves on every look at the network, even when only its save counter and clock moved. Such a copy
+      // holds nothing new, so it is not written: an idle server then writes almost nothing, and any real change still is.
+      const now = this.content();
+      if (now === this.lastWritten) return;
       const body: SavedPerson = { name: this.name, key: this.key, tenantId: this.tenantId, token: this.token, channelId: this.channelId, backup: await this.storage.exportBackup(this.env.password) };
       writePrivate(Person.file(this.env, this.name), JSON.stringify(body));
+      this.lastWritten = now;
     });
     return this.saving;
+  }
+
+  /** What was in the last copy written to disk, as `content` gives it. */
+  private lastWritten: string | undefined;
+
+  /**
+   * The wallet's state as text, leaving out the two fields the library changes on every save (the record's counter and its
+   * "updated at" time). Everything else, the signer's state with its one-time numbers included, is in it.
+   */
+  content(): string {
+    const records = (this.storage as unknown as { records: Map<string, unknown> }).records;
+    const parts: unknown[] = [this.token ?? null];
+    for (const [key, value] of [...records].sort(([a], [b]) => a.localeCompare(b))) {
+      const r = value as { schema?: unknown; revision?: unknown; info?: Record<string, unknown> } | null;
+      parts.push(key, r && typeof r === "object" && r.info && typeof r.info === "object" ? { ...r, revision: 0, info: { ...r.info, updatedAt: 0 } } : r);
+    }
+    return JSON.stringify(parts, (_, v) => (typeof v === "bigint" ? `${v}n` : v));
   }
 
   /**

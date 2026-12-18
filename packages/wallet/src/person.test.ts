@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MemoryStorage } from "fiber-lsp-sdk";
 import { Person } from "./person.js";
 import { WALLET_POLLING } from "./polling.js";
 
@@ -68,6 +72,35 @@ describe("saving a wallet", () => {
     expect(written.at(-1)).toBe(40);
     expect(written.length).toBeLessThanOrEqual(8);
     Person.SAVE_GAP_MS = 1000;
+  });
+});
+
+describe("writing only what is new", () => {
+  it("skips a copy when only the save counter and clock moved, and writes any other change", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "person-"));
+    const storage = new MemoryStorage();
+    const records = (storage as unknown as { records: Map<string, unknown> }).records;
+    const record = { schema: 1, revision: 1, info: { tenantId: "t", updatedAt: 1 }, signer: { snapshot: "a", session: "s" }, n: 1n };
+    records.set("tenant/t", record);
+    const person = Object.create(Person.prototype) as Person;
+    Object.assign(person, { storage, saving: Promise.resolve(), name: "w", key: "0x01", tenantId: "t", token: "tok", channelId: "0x02", env: { dir, password: "pw" } });
+    const file = (Person as unknown as { file(env: unknown, name: string): string }).file({ dir }, "w");
+    const writes = () => (existsSync(file) ? statSync(file).mtimeMs + ":" + readFileSync(file, "utf8").length : "none");
+    await person.save();
+    const first = writes();
+    expect(first).not.toBe("none");
+    record.revision = 2;
+    record.info.updatedAt = 2;
+    await new Promise((r) => setTimeout(r, 15));
+    await person.save();
+    expect(writes()).toBe(first);
+    record.signer.snapshot = "b";
+    await new Promise((r) => setTimeout(r, 15));
+    await person.save();
+    expect(writes()).not.toBe(first);
+    const restored = new MemoryStorage();
+    await restored.importBackup((JSON.parse(readFileSync(file, "utf8")) as { backup: string }).backup, "pw");
+    expect(((await restored.get("tenant/t")) as typeof record).signer.snapshot).toBe("b");
   });
 });
 
