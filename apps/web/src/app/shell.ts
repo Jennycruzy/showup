@@ -55,10 +55,37 @@ export const failure = (error: unknown) => {
   return typeof words === "string" && words ? words : "Something went wrong. Nothing was charged.";
 };
 
+// An open wallet stays open for 30 minutes in this browser tab (and a tab it opens), so a reload does not ask again.
+const OPEN_FOR_MS = 30 * 60 * 1000;
+const keepOpen = (role: Role, pin: string) => {
+  try {
+    sessionStorage.setItem(`showup-open-${role}`, JSON.stringify({ pin, until: Date.now() + OPEN_FOR_MS }));
+  } catch {
+    /* the PIN is simply asked again */
+  }
+};
+async function reopen(role: Role): Promise<BrowserWallet | undefined> {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(`showup-open-${role}`) ?? "null") as { pin: string; until: number } | null;
+    if (!kept || kept.until < Date.now() || !hasWallet(role)) return undefined;
+    const w = await BrowserWallet.unlock(kept.pin, role);
+    keepOpen(role, kept.pin);
+    return w;
+  } catch {
+    sessionStorage.removeItem(`showup-open-${role}`);
+    return undefined;
+  }
+}
+
 /** Asks for the PIN (new wallet: choose one) and returns the open wallet. */
-export function needWallet(title: string, role: Role = "guest"): Promise<BrowserWallet> {
+export async function needWallet(title: string, role: Role = "guest"): Promise<BrowserWallet> {
   const open = wallets[role];
-  if (open) return Promise.resolve(open);
+  if (open) return open;
+  const kept = await reopen(role);
+  if (kept) {
+    wallets[role] = kept;
+    return kept;
+  }
   const mine = generation;
   const fresh = !hasWallet(role);
   return new Promise((resolve) => {
@@ -77,6 +104,7 @@ export function needWallet(title: string, role: Role = "guest"): Promise<Browser
       try {
         const w = fresh ? await BrowserWallet.create(input.value, role) : await BrowserWallet.unlock(input.value, role);
         wallets[role] = w;
+        keepOpen(role, input.value);
         if (mine === generation) resolve(w);
       } catch (error) {
         err.textContent = error instanceof WrongPin ? error.message : failure(error);
@@ -103,6 +131,7 @@ export function needWallet(title: string, role: Role = "guest"): Promise<Browser
           const w = await BrowserWallet.fromHandover(bundle, input.value);
           lap("judge: wallet imported");
           wallets[role] = w;
+          keepOpen(role, input.value);
           if (mine === generation) resolve(w);
         } catch (error) {
           err.textContent = failure(error);

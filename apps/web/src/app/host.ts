@@ -294,7 +294,7 @@ async function doorPage(event: string) {
   }
   show(`${header(ev.label)}<h1>${esc(ev.title)}</h1><p class="soft">Guests scan this with their phone camera. The code changes every 30 seconds.</p>
     <div class="card qr" id="qr"></div><div class="bar"><div id="left" style="width:100%"></div></div><p class="soft" id="note"></p><p class="soft" id="round"></p>
-    <p><button id="copylink">Copy door link</button> <a class="button" id="herelink" target="_blank" rel="noopener" href="#">Check in from this computer</a></p>
+    <p><button id="copylink">Copy door link</button> <a class="button" id="herelink" target="_blank" rel="opener" href="#">Check in from this computer</a></p>
     <a class="button" data-go href="/app/host/${encodeURIComponent(event)}">Guest list</a>`);
   document.getElementById("copylink")?.addEventListener("click", async (e) => {
     const link = document.getElementById("qr")?.dataset.link;

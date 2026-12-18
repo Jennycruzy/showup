@@ -1,6 +1,6 @@
 # SHOWUP
 
-RSVP deposits that are locked, not spent. Show up and your deposit is released the moment you scan, back in your wallet in seconds (1.7 s in the middle of 22 check-ins on the test network). Don't, and it is shared between the host and the people who came, even while your phone is off.
+RSVP deposits that are locked, not spent. Show up and your deposit is released the moment you scan, back in your wallet in seconds (1.7 s in the middle of 22 check-ins with the wallet open, about 10 s when the browser opens the wallet first, on the test network). Don't, and it is shared between the host and the people who came, even while your phone is off.
 
 [Live site](https://showup.38-49-216-59.sslip.io) · [Wallet check](https://showup.38-49-216-59.sslip.io/probe/) · [What we found in the wallet library](docs/dx-findings.md)
 

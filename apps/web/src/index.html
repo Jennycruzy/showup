@@ -97,6 +97,12 @@
     .steps .n { font: 600 13px/1 var(--mono); color: var(--field); }
     .steps h3 { font: 800 28px/1.05 var(--display); font-stretch: 75%; text-transform: uppercase; margin: 12px 0 10px; }
     .steps p { margin: 0; color: var(--muted); }
+    .extras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; margin-top: clamp(64px, 8vw, 112px); border-top: 3px solid var(--ink); }
+    .extras h2.sec { grid-column: 1 / -1; margin: 28px 0 8px; }
+    .extras div { padding: 22px 0; border-bottom: 1px dashed var(--rule); }
+    .extras h3 { font: 800 22px/1.1 var(--display); font-stretch: 75%; text-transform: uppercase; margin: 0 0 6px; }
+    .extras p { margin: 0; color: var(--muted); }
+    .extras a { color: var(--field); font-weight: 600; text-underline-offset: 3px; }
     .checks { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 56px; align-items: start; margin-top: clamp(72px, 9vw, 128px); }
     .ledger { margin: 0; padding: 0; list-style: none; border-top: 3px solid var(--ink); font-family: var(--mono); }
     .ledger li { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 20px; padding: 20px 0; border-bottom: 1px dashed var(--rule); }
@@ -128,6 +134,7 @@
       .steps { grid-template-columns: 1fr; }
       .steps li, .steps li + li { padding: 22px 0; border-right: 0; border-bottom: 1px dashed var(--rule); }
       .checks { grid-template-columns: 1fr; gap: 40px; }
+      .extras { grid-template-columns: 1fr; }
       .ledger li { grid-template-columns: 1fr; gap: 6px; }
       .actions .btn { flex: 1 1 100%; }
     }
@@ -151,7 +158,7 @@
           <h1 class="reveal">Locked, <em>not&nbsp;spent.</em></h1>
           <p class="lede reveal">An RSVP deposit that never leaves your wallet. <b>Show up and scan: it is back in seconds.</b> Don't, and it goes to the host and the people who came, even while your phone is off.</p>
           <div class="actions reveal"><a class="btn main" href="/try">Try it in five minutes</a><a class="btn ghost" href="/app/host/new">Host an event</a></div>
-          <p class="note reveal">Money back after a check-in: <b>1.7 s</b> in the middle of 22 check-ins on the test network.</p>
+          <p class="note reveal">Money back after a check-in: <b>1.7 s</b> in the middle of 22 check-ins with the wallet open, <b>about 10 s</b> in a browser that opens the wallet first. Test network.</p>
         </section>
         <section class="stage" aria-label="A sample ticket, from locked to checked in">
           <div class="ticket">
@@ -168,9 +175,9 @@
               <p><b>Door code</b>Changes every 30 s. Scan it at the door.</p>
             </div>
             <div class="stamp locked">Locked<small>not spent</small></div>
-            <div class="stamp back">Checked in<small>10 CKB back · 1.7 s</small></div>
+            <div class="stamp back">Checked in<small>10 CKB back in your wallet</small></div>
           </div>
-          <p class="sample">A sample ticket. The 1.7 s is measured on the test network.</p>
+          <p class="sample">A sample ticket, to show the steps.</p>
         </section>
       </main>
     </div>
@@ -185,6 +192,14 @@
         <li><span class="n">Step 2</span><h3>Scan at the door</h3><p>The host shows a code that changes every 30 seconds. You scan it, the lock is released, and the deposit is back in your wallet in seconds.</p></li>
         <li><span class="n">Step 3</span><h3>Or don't come</h3><p>After the grace time the host takes it and shares half with the guests who came. Your phone can be off: the host's node settles it.</p></li>
       </ol>
+
+      <div class="extras">
+        <h2 class="sec">Built for real hosts.</h2>
+        <div><h3>No-show money goes to the guests who came</h3><p>By default, half of each no-show deposit is paid to the people who showed up, straight to their wallets. The host can change the split.</p></div>
+        <div><h3>Bring your Luma event</h3><p>Paste a Luma link and the title, time and place fill in. <a href="/app/host/new">Host an event</a></p></div>
+        <div><h3>Lighter deposits for regulars</h3><p>Every check-in leaves a signed stamp on the guest's phone. A host can halve the deposit for guests with stamps from two established hosts. The host sees only counts, never which events.</p></div>
+        <div><h3>Guests who only hold Lightning</h3><p>Fiber's cross-chain hub turns a Lightning payment into the same locked deposit. Recorded on a local test setup. <a href="/lightning">See the runs</a></p></div>
+      </div>
 
       <div class="checks">
         <div>
