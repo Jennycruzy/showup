@@ -363,7 +363,12 @@ void judgePool.start().then(() => judgePool.refill());
 const judgeRefill = setInterval(() => judgePool.refill(), 30_000);
 registerEngineRoutes(app, engine, publicKeyOf(config.ENGINE_SIGN_KEY), Date.now, {
   // A host's deposits are spread over receiving wallets, a new one each time the last is full (RECEIVING_WALLET_SIZE deposits each).
-  makeOursInvoice: (hostId, hash, amountCkb, finalDeltaMs) => oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs, store.assignReceivingWallet(hostId, hash, config.RECEIVING_WALLET_SIZE)),
+  makeOursInvoice: (hostId, hash, amountCkb, finalDeltaMs) => {
+    const idx = store.assignReceivingWallet(hostId, hash, config.RECEIVING_WALLET_SIZE);
+    // Making a wallet takes minutes: start the next one now, so the guest who fills this one never waits for it.
+    void oursHosts.wallet(hostId, idx + 1).catch((e) => console.error(`spare receiving wallet for ${hostId} failed:`, String(e)));
+    return oursHosts.makeInvoice(hostId, hash, amountCkb, finalDeltaMs, idx);
+  },
   sealKey: config.ENGINE_SECRET_KEY,
 });
 const showUpRecord = new ShowUpRecord(store, config.ENGINE_SIGN_KEY, { events: config.ESTABLISHED_EVENTS, guests: config.ESTABLISHED_GUESTS, days: config.ESTABLISHED_DAYS, hosts: config.RECORD_HOSTS });
