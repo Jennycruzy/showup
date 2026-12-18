@@ -1,4 +1,6 @@
-SHOWUP: RSVP deposits that are locked, not spent. Show up and your deposit is released the moment you scan, back in your wallet in about 3 seconds. Don't, and it is shared between the host and the people who came, even while your phone is off.
+# SHOWUP
+
+RSVP deposits that are locked, not spent. Show up and your deposit is released the moment you scan, back in your wallet in seconds (1.7 s in the middle of 22 check-ins on the test network). Don't, and it is shared between the host and the people who came, even while your phone is off.
 
 [Live site](https://showup.38-49-216-59.sslip.io) · [Wallet check](https://showup.38-49-216-59.sslip.io/probe/) · [What we found in the wallet library](docs/dx-findings.md)
 
@@ -59,8 +61,6 @@ The life of one booking: you take a spot, your wallet locks the deposit, the hos
 | The deposit's hash | Public | The host's invoice is made for it |
 | Our LSP node | Us | Routes the payment; never has the secret |
 
-Our server follows the published rule. If it ever breaks it, your phone holds the proof and anyone can check it.
-
 Our server holds the secret that pays a no-show deposit to the host, and gives it out only by the published rule. Our server could break that rule: a bug, a break-in, or someone running it working with a host. If that ever happens, your phone holds a signed release receipt and the proof that the deposit was taken anyway, and one tap puts both on the host's public record for anyone to check. Your phone also keeps the door pass the host's own device signed when you checked in, so a check-in our server ignored is provable too. If our server disappears, a lock nobody resolves goes back to your wallet when it times out, which took up to about 13 days in our test-network measurements.
 
 ## No-show money goes to the people who came
@@ -89,7 +89,7 @@ A host who already lists the event on Luma pastes its link, and the new event's 
 
 ## Who it is for, and how it reaches them
 
-The host of a free or cheap event who loses seats and food to people who RSVP and do not come: free events lose more of their RSVPs, and web3 organisers already ask for stakes they return weeks later ([the problem, with sources](docs/market.md)). SHOWUP starts with CKB community events, where every check-in is a guests first Fiber payment coming back, then organisers who already stake, and stays on the hosts own page through the Luma import, the embed and webhooks ([going to market](docs/go-to-market.md)).
+The host of a free or cheap event who loses seats and food to people who RSVP and do not come: free events lose more of their RSVPs, and web3 organisers already ask for stakes they return weeks later ([the problem, with sources](docs/market.md)). SHOWUP starts with CKB community events, where every check-in is a guest's first Fiber payment coming back, then organisers who already stake, and stays on the host's own page through the Luma import, the embed and webhooks ([going to market](docs/go-to-market.md)).
 
 ## A limit we found
 
