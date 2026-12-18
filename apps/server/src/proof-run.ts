@@ -177,7 +177,8 @@ export class ProofRunner {
 
     // All deposits are paid at once, spread over our guest wallets.
     const lookMs = lookEveryMs(run.n);
-    const lockWaitMs = this.d.lockWaitMs ?? (run.n > MAX_PROOF ? 600_000 : 120_000);
+    // Runs of 50 on the test network took up to 165 s for every deposit to lock; a wallet that never answers ends the wait by the clock.
+    const lockWaitMs = this.d.lockWaitMs ?? (run.n > MAX_PROOF ? 600_000 : 300_000);
     const looks = Math.ceil(lockWaitMs / lookMs);
     const paying = this.now();
     await Promise.all(
