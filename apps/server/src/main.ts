@@ -8,6 +8,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } fro
 import { publicKeyOf } from "@showup/engine";
 import { buildApp, type Deps } from "./app.js";
 import { onFirstWorking } from "./spread.js";
+import { startupWallets } from "./startup-wallets.js";
 import { openDb } from "./engine/db.js";
 import { Engine } from "./engine/engine.js";
 import { evidenceRow, writeEvidence } from "./engine/evidence.js";
@@ -164,11 +165,12 @@ const oursHosts = new OursHosts(
   (hostId) => store.host(hostId)?.ours === 1,
   (hash) => store.receivingWalletOf(hash),
 );
-// Wallets we run that already exist come back at start, so the keeper can finish decisions it recorded before a restart.
-for (const row of store.db.prepare("select id from hosts where ours = 1").all() as unknown as { id: string }[]) {
-  for (let idx = 0; idx < 400 && Person.exists(personEnv, walletName(row.id, idx)); idx++) {
-    void oursHosts.wallet(row.id, idx).catch((e) => console.error(`host wallet for ${row.id} (${idx}) did not come back:`, String(e)));
-  }
+// The wallets we run that hold an open deposit or a share still to pay come back at start, so the keeper can finish decisions it
+// recorded before a restart. Every other wallet opens when it is next needed: one process holding every wallet ever made spent its
+// time writing wallet copies, and the network service keeps only about a hundred live connections.
+for (const { host, idx } of startupWallets(store)) {
+  if (!Person.exists(personEnv, walletName(host, idx))) continue;
+  void oursHosts.wallet(host, idx).catch((e) => console.error(`host wallet for ${host} (${idx}) did not come back:`, String(e)));
 }
 const ports = new LspPorts({
   operator: node,
